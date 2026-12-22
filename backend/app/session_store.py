@@ -49,6 +49,10 @@ class SessionData:
     # are reused until the working data changes (cleaning or reset).
     guide_cache: dict[str, dict] = field(default_factory=dict)
 
+    # Chat answers by normalised question. Same lifetime as guide_cache:
+    # emptied whenever the working data changes.
+    answer_cache: dict[str, dict] = field(default_factory=dict)
+
     @property
     def is_cleaned(self) -> bool:
         if self.original_df is None or self.working_df is None:
@@ -157,6 +161,7 @@ class SessionStore:
         with self._lock:
             session.working_df = result.df
             session.guide_cache.clear()
+            session.answer_cache.clear()
 
         report = profile_dataframe(session.working_df)
         report["dataset_id"] = dataset_id
@@ -184,6 +189,7 @@ class SessionStore:
         with self._lock:
             session.working_df = session.original_df.copy()
             session.guide_cache.clear()
+            session.answer_cache.clear()
 
         report = profile_dataframe(session.working_df)
         report["dataset_id"] = dataset_id

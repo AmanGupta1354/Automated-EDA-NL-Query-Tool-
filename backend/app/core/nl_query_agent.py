@@ -67,9 +67,8 @@ DATAFRAME SCHEMA ({rows} rows):
 
 Reply with ONLY a JSON object with these keys:
   "answerable":   true or false
-  "columns_used": list of the exact column names the answer needs
   "code":         Python code that stores the final answer in a variable named result
-  "explanation":  one short sentence saying what the code computes
+  "explanation":  what the code computes, under 10 words
   "reason":       when answerable is false, why; otherwise ""
 
 RULES
@@ -88,11 +87,11 @@ RULES
 
 EXAMPLES (for a different table with columns city, price, rooms)
 Question: average price per city
-{{"answerable": true, "columns_used": ["city", "price"], "code": "result = df.groupby('city')['price'].mean()", "explanation": "Mean price for each city.", "reason": ""}}
+{{"answerable": true, "code": "result = df.groupby('city')['price'].mean()", "explanation": "Mean price for each city.", "reason": ""}}
 Question: what is the average rating?
-{{"answerable": false, "columns_used": [], "code": "", "explanation": "", "reason": "There is no rating column. Available columns: city, price, rooms."}}
+{{"answerable": false, "code": "", "explanation": "", "reason": "There is no rating column. Available columns: city, price, rooms."}}
 Question: how many listings have more than 3 rooms?
-{{"answerable": true, "columns_used": ["rooms"], "code": "result = int((df['rooms'] > 3).sum())", "explanation": "Count of rows where rooms is greater than 3.", "reason": ""}}
+{{"answerable": true, "code": "result = int((df['rooms'] > 3).sum())", "explanation": "Count of rows where rooms is greater than 3.", "reason": ""}}
 """
 
 # Second, narrow call: small models given the planner's many jobs still
@@ -121,6 +120,14 @@ Examples:
 Reply with ONLY a JSON object:
 {{"columns": [{{"column": "<name>", "verdict": "asked" or "stand_in", "missing": "<what the question wanted, when stand_in>"}}]}}
 """
+
+# "mean of each numeric column" asks about every column, not a concept the
+# data might lack, so there is nothing for the reviewer to catch.
+ALL_COLUMNS_PHRASE = re.compile(
+    r"\b(each|every|all|all the)\s+(numeric(al)?\s+|number\s+|categorical\s+)?(columns?|features?|variables?|fields?)\b"
+    r"|\b(numeric(al)?|categorical)\s+(columns?|features?|variables?)\b",
+    re.IGNORECASE,
+)
 MIN_NAME_TOKEN_LENGTH = 3
 
 
@@ -143,6 +150,9 @@ class QueryAnswer:
     columns_used: list[str] = field(default_factory=list)
     attempts: int = 0
     duration_ms: int = 0
+    # "rules": answered by fast_answers without the model; "llm": the model
+    # wrote the code; "cache": a repeat of an earlier answer.
+    engine: str = "llm"
 
 
 class _RetryableError(Exception):
@@ -410,9 +420,8 @@ def answer_question(df: pd.DataFrame, question: str, llm=None) -> QueryAnswer:
 
             columns_used = _check_columns(df, plan, referenced_columns(tree))
 
-            stand_ins = review_columns(
-                llm, df, question, columns_needing_review(question, columns_used)
-            )
+            to_review = [] if ALL_COLUMNS_PHRASE.search(question) else columns_needing_review(question, columns_used)
+            stand_ins = review_columns(llm, df, question, to_review)
             if stand_ins:
                 return QueryAnswer(
                     answer=_stand_in_message(df, stand_ins),

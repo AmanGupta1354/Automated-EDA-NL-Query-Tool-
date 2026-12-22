@@ -93,6 +93,9 @@ class QueryResponse(BaseModel):
     related: list[str] = Field(default_factory=list)
     attempts: int
     duration_ms: int
+    # How the answer was produced: "rules" (no model call), "llm", or
+    # "cache" (a repeat of an earlier answer on the same data).
+    engine: Literal["rules", "llm", "cache"] = "rules"
 
 
 class GuideRequest(BaseModel):
