@@ -14,6 +14,7 @@ import pandas as pd
 from app.core.cleaning import CleaningError, apply_cleaning_method
 from app.core.eda import profile_dataframe
 from app.core.file_io import ParsedUpload
+from app.core.ml_guide import build_guide, guess_target
 
 SessionState = Literal["pending_sheet_selection", "ready"]
 
@@ -42,6 +43,10 @@ class SessionData:
     active_sheet: str | None = None
 
     pending_sheets: dict[str, pd.DataFrame] = field(default_factory=dict)
+
+    # ML Guide reports by target column. Baselines take seconds, so they
+    # are reused until the working data changes (cleaning or reset).
+    guide_cache: dict[str, dict] = field(default_factory=dict)
 
     @property
     def is_cleaned(self) -> bool:
@@ -150,6 +155,7 @@ class SessionStore:
 
         with self._lock:
             session.working_df = result.df
+            session.guide_cache.clear()
 
         report = profile_dataframe(session.working_df)
         report["dataset_id"] = dataset_id
@@ -171,12 +177,23 @@ class SessionStore:
 
         with self._lock:
             session.working_df = session.original_df.copy()
+            session.guide_cache.clear()
 
         report = profile_dataframe(session.working_df)
         report["dataset_id"] = dataset_id
         report["is_cleaned"] = False
 
         return {"dataset_id": dataset_id, "status": "reset", "eda": report}
+
+    def get_guide(self, dataset_id: str, target: str | None = None) -> dict:
+        """ML Guide report for the current working data, cached per target."""
+        session = self.get_ready_session(dataset_id)
+        key = target or guess_target(session.working_df)
+        if key not in session.guide_cache:
+            report = build_guide(session.working_df, key, filename=session.filename)
+            with self._lock:
+                session.guide_cache[key] = report
+        return session.guide_cache[key]
 
     def delete(self, dataset_id: str) -> None:
         self.get_session(dataset_id)

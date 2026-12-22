@@ -13,6 +13,17 @@ load_dotenv()
 FRONTEND_ORIGINS = os.environ.get(
     "FRONTEND_ORIGINS", "http://localhost:5173,http://localhost:3000"
 ).split(",")
+LOCAL_ORIGIN_REGEX = r"http://(localhost|127\.0\.0\.1):\d+"
 
-OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
-NL_QUERY_MODEL = os.environ.get("NL_QUERY_MODEL", "gpt-4o-mini")
+# NL-Query runs on a local Ollama server: no API key, and the data never
+# leaves this machine. Pull the model first with `ollama pull llama3.1`.
+OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
+NL_QUERY_MODEL = os.environ.get("NL_QUERY_MODEL", "llama3.1")
+
+# How long Ollama keeps the model in memory after the last request.
+OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "30m")
+
+# Context window for every call. Warm-up and queries MUST use the same
+# value: Ollama reloads the model when num_ctx changes, which would undo
+# the warm-up.
+OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "8192"))

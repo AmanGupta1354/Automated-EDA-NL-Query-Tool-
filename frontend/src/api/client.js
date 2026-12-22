@@ -94,6 +94,44 @@ export async function exportDataset(datasetId) {
   return { blob, filename };
 }
 
+export async function getGuide(datasetId, target) {
+  const response = await fetch(`${BASE_URL}/guide/${datasetId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target: target || null }),
+  });
+  return handleResponse(response);
+}
+
+/** Streams the plain-English explanation; calls onText with each new piece. */
+export async function explainGuide(datasetId, target, onText) {
+  const response = await fetch(`${BASE_URL}/guide/${datasetId}/explain`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target: target || null }),
+  });
+  if (!response.ok) {
+    return handleResponse(response); // throws with the parsed error
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    onText(decoder.decode(value, { stream: true }));
+  }
+}
+
+export async function getLlmStatus() {
+  const response = await fetch(`${BASE_URL}/llm/status`);
+  return handleResponse(response);
+}
+
+export async function warmupLlm() {
+  const response = await fetch(`${BASE_URL}/llm/warmup`, { method: "POST" });
+  return handleResponse(response);
+}
+
 export async function deleteDataset(datasetId) {
   const response = await fetch(`${BASE_URL}/dataset/${datasetId}`, {
     method: "DELETE",

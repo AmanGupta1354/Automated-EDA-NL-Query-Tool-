@@ -1,75 +1,132 @@
 """
-nl_query_agent.py — NL-Query: natural language to pandas Q&A via LangChain.
+nl_query_agent.py — NL-Query: plain-English question -> pandas -> answer.
 
-NAMING NOTE: this feature is called "NL-Query" everywhere — in code,
-UI copy, and docs. It is NOT semantic search: there are no embeddings
-and no vector similarity involved. The agent translates a plain-English
-question into pandas code, executes that code against the CURRENT
-working_df, and returns the result as text/numbers.
+NAMING NOTE: this feature is called "NL-Query" everywhere. It is NOT
+semantic search: there are no embeddings and no vector similarity.
 
-Single entry point: answer_question(df, question, llm=None) -> dict
-matching the POST /query/{dataset_id} response shape (minus dataset_id
-and the echoed question, which the route layer adds).
+Pipeline:
 
-Design notes:
-- Pure function over (df, question) — no session/FastAPI awareness.
-- KNOWN CAVEAT: this agent executes LLM-generated Python via
-  LangChain's python_repl_ast tool — a real code-execution surface.
-  Fine for a demo, not production-hardened without sandboxing/timeouts.
-- KNOWN CAVEAT: langchain-experimental (owner of
-  create_pandas_dataframe_agent) is in sunset/deprecated status upstream.
-- KNOWN CAVEAT: running fully locally via Ollama trades cost for
-  quality — small local models are noticeably worse than GPT-4o-mini
-  at reliably writing correct pandas code, especially for multi-step
-  or ambiguous questions. Expect more "agent gave up" / wrong-answer
-  cases than a hosted-API setup would produce.
+    question + df schema
+        -> planner LLM call returns JSON
+           {answerable, columns_used, code, explanation, reason}
+        -> guard: every column the plan names or the code reads must exist
+        -> reviewer LLM call, only for columns whose name does not appear in
+           the question: is each one what the question asks about, or a
+           stand-in ("average income" answered with a fare column)?
+        -> code_safety.run_code(): static check, restricted exec on a df copy
+        -> on a bad column or a runtime error, the error goes back to the
+           LLM and it tries again (self-correction)
+        -> the Python result object is turned into number / table / text
+
+Why not LangChain's create_pandas_dataframe_agent (used before):
+- it is deprecated upstream (langchain-experimental);
+- the model answered in prose, so the result type had to be guessed with
+  a regex, and the actual numbers were whatever the model chose to write;
+- small local models used it to answer questions about columns that do
+  not exist by quietly picking another column.
+Here the answer comes from the executed code's return value, never from
+the model's prose; the planner must declare up front whether the
+question is answerable, and a separate reviewer checks column choices.
+
+Single entry point: answer_question(df, question, llm=None) -> QueryAnswer.
+`llm` is anything with .invoke(messages) -> obj with .content (str); tests
+pass a fake.
 """
 
 from __future__ import annotations
 
-import os
+import json
+import math
 import re
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
+from typing import Any
 
+import numpy as np
 import pandas as pd
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
-from langchain_experimental.agents import create_pandas_dataframe_agent
-from langchain_google_genai import ChatGoogleGenerativeAI
+from app.core.code_safety import (
+    CodeExecutionError,
+    UnsafeCodeError,
+    referenced_columns,
+    run_code,
+    validate_code,
+)
+from app.core.llm import LLMUnavailableError, build_chat_model
 
-# ---- config ---------------------------------------------------------------
+MAX_ATTEMPTS = 3
+SAMPLE_VALUES_PER_COLUMN = 3
+SAMPLE_VALUE_MAX_CHARS = 40
+MAX_TABLE_ROWS = 100
 
-DEFAULT_MODEL = os.environ.get("NL_QUERY_MODEL", "gemini-2.0-flash")
-DEFAULT_TEMPERATURE = 0.0
-MAX_ITERATIONS = 10
-MAX_EXECUTION_SECONDS = 30
+SYSTEM_PROMPT = """You turn a question about a pandas DataFrame named `df` into pandas code.
 
-# Strict system prefix: keeps the agent scoped to the dataset it was
-# given, and explicitly forbids it from filling gaps with outside
-# knowledge or inventing columns/values that don't exist in the df.
-SYSTEM_PREFIX = """You are a data analysis assistant. You have access to a
-pandas DataFrame called `df` that has already been loaded for you.
+DATAFRAME SCHEMA ({rows} rows):
+{schema}
 
-STRICT RULES — follow all of these without exception:
-1. Answer ONLY using the data in `df`. Do not use outside/world knowledge,
-   even if you happen to know something related to the topic.
-2. NEVER invent, assume, or hallucinate column names or values that are
-   not actually present in `df`. If a column the user seems to be asking
-   about doesn't exist, say so explicitly instead of guessing.
-3. If the question cannot be answered from `df` as it currently exists
-   (e.g. missing column, ambiguous request, insufficient data), say so
-   clearly rather than fabricating a plausible-sounding answer.
-4. Do all analysis by writing and executing pandas code against `df`.
-   Do not answer from memory or general reasoning alone.
-5. Keep your final answer concise and directly responsive to the question
-   — state the result, not a narrative of how you got there.
+Reply with ONLY a JSON object with these keys:
+  "answerable":   true or false
+  "columns_used": list of the exact column names the answer needs
+  "code":         Python code that stores the final answer in a variable named result
+  "explanation":  one short sentence saying what the code computes
+  "reason":       when answerable is false, why; otherwise ""
+
+RULES
+1. Use only the columns listed in the schema, spelled exactly as shown.
+2. If the question asks about something no column records, set "answerable" to false
+   and "code" to "". Never substitute a different column: if the question asks for
+   salary and there is no salary column, the question is not answerable, even if
+   another numeric column exists.
+3. Questions about the table itself (row count, column names, missing values,
+   duplicates) are always answerable from df.
+4. `df`, `pd` and `np` are already available. No imports, no file access, no plots,
+   no print. Do not modify df.
+5. "How many ..." questions: result is a count (an int), e.g. int(mask.sum()).
+   Single-value answers: result is a number or string.
+   Grouped or multi-value answers: result is a pandas Series or DataFrame.
+
+EXAMPLES (for a different table with columns city, price, rooms)
+Question: average price per city
+{{"answerable": true, "columns_used": ["city", "price"], "code": "result = df.groupby('city')['price'].mean()", "explanation": "Mean price for each city.", "reason": ""}}
+Question: what is the average rating?
+{{"answerable": false, "columns_used": [], "code": "", "explanation": "", "reason": "There is no rating column. Available columns: city, price, rooms."}}
+Question: how many listings have more than 3 rooms?
+{{"answerable": true, "columns_used": ["rooms"], "code": "result = int((df['rooms'] > 3).sum())", "explanation": "Count of rows where rooms is greater than 3.", "reason": ""}}
 """
+
+# Second, narrow call: small models given the planner's many jobs still
+# sometimes answer "average income" with a fare column. A focused yes/no
+# review per column catches most of those stand-ins.
+REVIEW_PROMPT = """You review which dataset columns an analysis used to answer a question.
+
+Question: {question}
+
+Columns the analysis used:
+{columns}
+
+For each column decide: does the question really ask about what this column records
+(directly or through a synonym), or is the column a STAND-IN for something the dataset
+does not contain? Using a column to filter, group or count is fine if the question
+asks about it.
+
+Examples:
+- "average ticket price" using 'fare' (ticket fares): asked
+- "survival rate by gender" using 'sex': asked
+- "how many passengers are older than 30" using 'age': asked
+- "average income" using 'fare' (ticket fares): stand_in, the dataset has no income
+- "average height" using 'age': stand_in, age is not height
+- "average rating" using 'price': stand_in, a price is not a rating
+
+Reply with ONLY a JSON object:
+{{"columns": [{{"column": "<name>", "verdict": "asked" or "stand_in", "missing": "<what the question wanted, when stand_in>"}}]}}
+"""
+MIN_NAME_TOKEN_LENGTH = 3
 
 
 class NLQueryError(Exception):
-    """Raised when the agent fails to produce a usable answer — bad
-    question, agent gave up after max iterations, execution error inside
-    the generated pandas code, etc. Maps to the API doc's 500
-    agent_execution_failed error."""
+    """The engine could not produce an answer (bad model output, code
+    that keeps failing, unsafe code). Maps to 500 agent_execution_failed."""
 
     def __init__(self, message: str):
         self.message = message
@@ -79,125 +136,324 @@ class NLQueryError(Exception):
 @dataclass
 class QueryAnswer:
     answer: str
-    generated_code: str | None
-    result_type: str  # "text" | "number" | "table"
+    result_type: str  # "number" | "table" | "text" | "unanswerable"
+    generated_code: str | None = None
+    explanation: str | None = None
+    table: dict[str, Any] | None = None
+    columns_used: list[str] = field(default_factory=list)
+    attempts: int = 0
+    duration_ms: int = 0
 
 
-def _build_llm(model: str = DEFAULT_MODEL, temperature: float = DEFAULT_TEMPERATURE):
-    return ChatGoogleGenerativeAI(model=model, temperature=temperature)
+class _RetryableError(Exception):
+    """Feedback to send back to the model for another attempt."""
 
 
-def _build_agent(df: pd.DataFrame, llm):
-    """Construct a fresh agent bound to the given DataFrame.
+# ---- prompt ---------------------------------------------------------------
 
-    A new agent is built per-request rather than cached, since df
-    changes after every cleaning action and after reset — caching an
-    agent against a stale df would silently answer questions about data
-    that no longer reflects the current working_df.
-    """
-    return create_pandas_dataframe_agent(
-        llm=llm,
-        df=df,
-        agent_type="tool-calling",
-        prefix=SYSTEM_PREFIX,
-        verbose=False,
-        return_intermediate_steps=True,
-        max_iterations=MAX_ITERATIONS,
-        max_execution_time=MAX_EXECUTION_SECONDS,
-        allow_dangerous_code=True,  # see module docstring's code-execution caveat
-        include_df_in_prompt=True,
-        number_of_head_rows=5,
+
+def _sample_values(series: pd.Series) -> str:
+    values = series.dropna().unique()[:SAMPLE_VALUES_PER_COLUMN]
+    return ", ".join(repr(v)[:SAMPLE_VALUE_MAX_CHARS] for v in values) or "all missing"
+
+
+def describe_schema(df: pd.DataFrame) -> str:
+    lines = []
+    for col in df.columns:
+        missing = int(df[col].isna().sum())
+        missing_note = f", {missing} missing" if missing else ""
+        lines.append(f"- {col!r} ({df[col].dtype}{missing_note}), e.g. {_sample_values(df[col])}")
+    return "\n".join(lines)
+
+
+def _build_messages(df: pd.DataFrame, question: str) -> list:
+    system = SYSTEM_PROMPT.format(rows=len(df), schema=describe_schema(df))
+    return [SystemMessage(content=system), HumanMessage(content=f"Question: {question}")]
+
+
+# ---- model output -----------------------------------------------------------
+
+
+def _parse_plan(raw: str) -> dict[str, Any]:
+    text = raw.strip()
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end == -1:
+        raise _RetryableError("Your reply was not a JSON object. Reply with only the JSON object.")
+    try:
+        plan = json.loads(text[start : end + 1])
+    except json.JSONDecodeError as exc:
+        raise _RetryableError(f"Your reply was not valid JSON ({exc.msg}).") from exc
+    if not isinstance(plan, dict):
+        raise _RetryableError("Your reply must be a JSON object.")
+    return plan
+
+
+def _as_column_list(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [str(v) for v in value]
+    return []
+
+
+def _check_columns(df: pd.DataFrame, plan: dict, code_columns: set[str]) -> list[str]:
+    """Every column the plan declares or the code reads must exist.
+    Returns the columns actually used, in df order."""
+    available = {str(c) for c in df.columns}
+    declared = set(_as_column_list(plan.get("columns_used")))
+    unknown = sorted((declared | code_columns) - available)
+    if unknown:
+        raise _RetryableError(
+            f"Column(s) {unknown} do not exist. Available columns: {sorted(available)}. "
+            "If the question needs data that is not in these columns, set answerable to false."
+        )
+    used = code_columns or declared
+    return [str(c) for c in df.columns if str(c) in used]
+
+
+def _name_tokens(column: str) -> list[str]:
+    tokens = re.split(r"[^a-z0-9]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", column).lower())
+    return [t for t in tokens if len(t) >= MIN_NAME_TOKEN_LENGTH]
+
+
+def columns_needing_review(question: str, columns: list[str]) -> list[str]:
+    """Columns whose name does not appear in the question. 'max fare'
+    using 'fare' is obviously fine; 'average income' using 'fare' is
+    exactly the case a reviewer must look at."""
+    # Whole-word prefix match: "fares" names 'fare' and "destination" names
+    # 'home_dest', but "average" must not count as naming 'age'.
+    words = re.findall(r"[a-z0-9]+", question.lower())
+    return [
+        c for c in columns
+        if not any(w.startswith(t) for t in _name_tokens(c) for w in words)
+    ]
+
+
+def review_columns(llm, df: pd.DataFrame, question: str, columns: list[str]) -> dict[str, str]:
+    """Ask the model, in a separate focused call, whether each column is
+    what the question asks about. Returns {column: missing concept} for
+    stand-ins. Fails open: an unreadable review never blocks an answer."""
+    if not columns:
+        return {}
+    described = "\n".join(
+        f"- {c!r} ({df[c].dtype}), e.g. {_sample_values(df[c])}" for c in columns
+    )
+    prompt = REVIEW_PROMPT.format(question=question, columns=described)
+    try:
+        reply = llm.invoke([HumanMessage(content=prompt)])
+        parsed = _parse_plan(reply.content if hasattr(reply, "content") else str(reply))
+    except Exception:  # noqa: BLE001 — a failed review must not block the answer
+        return {}
+
+    stand_ins: dict[str, str] = {}
+    for item in parsed.get("columns") or []:
+        if not isinstance(item, dict):
+            continue
+        column = str(item.get("column", ""))
+        if column in columns and str(item.get("verdict", "")).lower() == "stand_in":
+            stand_ins[column] = str(item.get("missing") or "").strip()
+    return stand_ins
+
+
+def _stand_in_message(df: pd.DataFrame, stand_ins: dict[str, str]) -> str:
+    parts = []
+    for column, missing in stand_ins.items():
+        wanted = f"{missing!r}" if missing else "what the question asks for"
+        parts.append(f"there is no column for {wanted} ('{column}' records something else)")
+    available = ", ".join(str(c) for c in df.columns)
+    return f"{'; '.join(parts).capitalize()}. Available columns: {available}."
+
+
+# ---- result formatting ------------------------------------------------------
+
+
+def _format_number(value: float) -> str:
+    if float(value).is_integer():
+        return f"{int(value):,}"
+    if abs(value) >= 1:
+        return f"{value:,.2f}"
+    return f"{value:.4g}"
+
+
+def _table_payload(frame: pd.DataFrame) -> dict[str, Any]:
+    truncated = len(frame) > MAX_TABLE_ROWS
+    shown = frame.head(MAX_TABLE_ROWS)
+    split = json.loads(shown.to_json(orient="split", index=False, date_format="iso", default_handler=str))
+    return {
+        "columns": [str(c) for c in split["columns"]],
+        "rows": split["data"],
+        "total_rows": int(len(frame)),
+        "truncated": truncated,
+    }
+
+
+def _to_frame(result: pd.Series | pd.DataFrame) -> pd.DataFrame:
+    if isinstance(result, pd.Series):
+        name = result.name if result.name is not None else "value"
+        frame = result.to_frame(name=str(name))
+    else:
+        frame = result.copy()
+    # A named index (groupby keys, value_counts labels) is part of the
+    # answer; a bare row-position index (from nlargest, filters) is not.
+    if isinstance(frame.index, pd.MultiIndex) or frame.index.name is not None:
+        frame = frame.reset_index()
+    else:
+        frame = frame.reset_index(drop=True)
+    frame.columns = [
+        " / ".join(str(p) for p in c if str(p)) if isinstance(c, tuple) else str(c)
+        for c in frame.columns
+    ]
+    return frame
+
+
+def _is_boolean_mask(result: Any) -> bool:
+    """A per-row True/False Series (e.g. `df['sex'] == 'female'`) is a
+    half-finished computation, never the answer itself."""
+    return (
+        isinstance(result, pd.Series)
+        and len(result) > 1
+        and pd.api.types.is_bool_dtype(result)
+        and isinstance(result.index, pd.RangeIndex)
     )
 
 
-def _extract_generated_code(intermediate_steps: list) -> str | None:
-    """Pull the pandas code the agent actually ran out of the
-    intermediate_steps returned by AgentExecutor.
+def format_result(result: Any) -> tuple[str, str, dict | None]:
+    """Turn the executed code's `result` into (result_type, answer, table)."""
+    if isinstance(result, np.generic):
+        result = result.item()
 
-    Each step is (AgentAction, observation). The python_repl_ast tool's
-    input is the code string, though depending on agent_type it may
-    arrive as a plain string or as a dict like {"query": "..."}. We take
-    the LAST tool call as the "generated_code" shown to the user, since
-    that's the one whose result produced the final answer.
-    """
-    if not intermediate_steps:
-        return None
+    if isinstance(result, (pd.Series, pd.DataFrame)):
+        frame = _to_frame(result)
+        table = _table_payload(frame)
+        noun = "row" if len(frame) == 1 else "rows"
+        return "table", f"{len(frame):,} {noun}", table
 
-    last_action, _observation = intermediate_steps[-1]
-    tool_input = getattr(last_action, "tool_input", None)
+    if isinstance(result, bool):
+        return "text", "Yes" if result else "No", None
 
-    if isinstance(tool_input, dict):
-        for key in ("query", "__arg1", "code"):
-            if key in tool_input:
-                return str(tool_input[key])
-        if len(tool_input) == 1:
-            return str(next(iter(tool_input.values())))
-        return str(tool_input)
+    if isinstance(result, (int, float)):
+        if isinstance(result, float) and (math.isnan(result) or math.isinf(result)):
+            return "text", "No value (the result is empty or undefined).", None
+        return "number", _format_number(result), None
 
-    if tool_input is not None:
-        return str(tool_input)
+    if isinstance(result, (list, tuple, set, np.ndarray, pd.Index)):
+        values = list(result)
+        return "table", f"{len(values):,} values", _table_payload(pd.DataFrame({"value": values}))
 
-    return None
+    if isinstance(result, dict):
+        frame = pd.DataFrame({"key": list(result.keys()), "value": list(result.values())})
+        return "table", f"{len(frame):,} rows", _table_payload(frame)
 
-
-_NUMBER_RE = re.compile(r"^\s*-?\d+(\.\d+)?\s*%?\s*$")
+    return "text", str(result), None
 
 
-def _classify_result_type(answer_text: str) -> str:
-    """Best-effort classification of the final answer text into
-    text/number/table, so the frontend can decide whether to render a
-    stat card, a small table, or plain prose."""
-    stripped = answer_text.strip()
-
-    if _NUMBER_RE.match(stripped):
-        return "number"
-
-    line_count = stripped.count("\n") + 1
-    if line_count >= 2 and re.search(r"\S {2,}\S", stripped):
-        return "table"
-
-    return "text"
+# ---- entry point -------------------------------------------------------------
 
 
-def answer_question(
-    df: pd.DataFrame,
-    question: str,
-    llm=None,
-) -> QueryAnswer:
-    """Run the NL-Query agent against the given DataFrame — should
-    always be the session's current working_df, never original_df.
-
-    Raises NLQueryError if the agent fails to produce an answer for any
-    reason. The route layer should catch that and return a 500 with
-    {error: "agent_execution_failed", message: exc.message}.
-    """
+def answer_question(df: pd.DataFrame, question: str, llm=None) -> QueryAnswer:
+    """Answer a question about df (always the session's current
+    working_df). Raises NLQueryError or LLMUnavailableError."""
     if not question or not question.strip():
         raise NLQueryError("Question cannot be empty.")
 
-    llm = llm or _build_llm()
-    agent = _build_agent(df, llm)
+    started = time.perf_counter()
+    llm = llm or build_chat_model()
+    messages = _build_messages(df, question.strip())
+    last_error = "unknown error"
+    last_code: str | None = None
 
-    try:
-        result = agent.invoke({"input": question})
-    except Exception as exc:
-        raise NLQueryError(
-            "Could not resolve a valid pandas operation for this question. "
-            "Try rephrasing."
-        ) from exc
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            reply = llm.invoke(messages)
+        except (ConnectionError, OSError) as exc:
+            raise LLMUnavailableError(
+                "Could not reach Ollama. Make sure the Ollama app is running."
+            ) from exc
+        except Exception as exc:
+            if "not found" in str(exc).lower():
+                raise LLMUnavailableError(str(exc)) from exc
+            raise NLQueryError(f"The language model call failed: {exc}") from exc
 
-    answer_text = result.get("output", "")
-    intermediate_steps = result.get("intermediate_steps", [])
+        raw = reply.content if hasattr(reply, "content") else str(reply)
+        messages.append(AIMessage(content=raw))
 
-    if not answer_text or not answer_text.strip():
-        raise NLQueryError(
-            "The agent did not produce an answer. Try rephrasing the question."
-        )
+        try:
+            plan = _parse_plan(raw)
 
-    generated_code = _extract_generated_code(intermediate_steps)
-    result_type = _classify_result_type(answer_text)
+            if plan.get("answerable") is False:
+                reason = str(plan.get("reason") or "").strip() or (
+                    "This question cannot be answered from the columns in this dataset."
+                )
+                return QueryAnswer(
+                    answer=reason,
+                    result_type="unanswerable",
+                    attempts=attempt,
+                    duration_ms=_elapsed_ms(started),
+                )
 
-    return QueryAnswer(
-        answer=answer_text.strip(),
-        generated_code=generated_code,
-        result_type=result_type,
+            code = str(plan.get("code") or "").strip()
+            if not code:
+                raise _RetryableError('"code" is empty but "answerable" is true.')
+            last_code = code
+
+            try:
+                tree = validate_code(code)
+            except UnsafeCodeError as exc:
+                raise _RetryableError(f"That code is not allowed: {exc}") from exc
+            except CodeExecutionError as exc:
+                raise _RetryableError(str(exc)) from exc
+
+            columns_used = _check_columns(df, plan, referenced_columns(tree))
+
+            stand_ins = review_columns(
+                llm, df, question, columns_needing_review(question, columns_used)
+            )
+            if stand_ins:
+                return QueryAnswer(
+                    answer=_stand_in_message(df, stand_ins),
+                    result_type="unanswerable",
+                    generated_code=code,
+                    columns_used=columns_used,
+                    attempts=attempt,
+                    duration_ms=_elapsed_ms(started),
+                )
+
+            try:
+                result = run_code(code, df)
+            except (CodeExecutionError, UnsafeCodeError) as exc:
+                raise _RetryableError(f"Running the code failed: {exc}") from exc
+
+            if _is_boolean_mask(result):
+                raise _RetryableError(
+                    "`result` is a True/False value for every row, not an answer. "
+                    "Aggregate it: count with .sum(), or filter rows with df[mask]."
+                )
+
+            result_type, answer, table = format_result(result)
+            return QueryAnswer(
+                answer=answer,
+                result_type=result_type,
+                generated_code=code,
+                explanation=str(plan.get("explanation") or "").strip() or None,
+                table=table,
+                columns_used=columns_used,
+                attempts=attempt,
+                duration_ms=_elapsed_ms(started),
+            )
+
+        except _RetryableError as exc:
+            last_error = str(exc)
+            messages.append(
+                HumanMessage(content=f"{last_error}\nReply again with only the corrected JSON object.")
+            )
+
+    hint = f" Last error: {last_error}"
+    if last_code:
+        hint += f" (code: {last_code})"
+    raise NLQueryError(
+        f"Could not answer after {MAX_ATTEMPTS} attempts. Try rephrasing the question.{hint}"
     )
+
+
+def _elapsed_ms(started: float) -> int:
+    return int((time.perf_counter() - started) * 1000)

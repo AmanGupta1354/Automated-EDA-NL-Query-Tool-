@@ -1,78 +1,72 @@
 # Automated EDA + NL-Query Tool for Tabular Datasets
 
-A single-session web app for exploring tabular data. Upload a CSV or Excel file, get an instant automated statistical profile, clean missing data on your own terms, and query the dataset in plain English through an LLM-powered agent.
-
-> **Note:** This is a portfolio/demo project, not a production system. The NL-Query agent executes LLM-generated Python code against your data — see [Security Notes](#security-notes) below.
+Built for people starting out in machine learning who open a dataset and wonder *what is this data, what's wrong with it, and which model should I use?* Upload a CSV or Excel file and you get:
+- an instant statistical profile;
+- an **ML Guide** that names the problem type, flags data traps, lays out the preparation steps and trains baseline models to show which one works on *your* data;
+- guided cleaning;
+- plain-English questions about the data. Questions are answered by a **local LLM (Ollama)** that writes pandas code, which is checked, run in a restricted runner and returned as a number or a table. No API key is needed, and your data never leaves your machine.
 
 ---
 
 ## Features
 
-- **Automated EDA** — instant statistical profile on upload: column type detection, summary stats, missing-value breakdown, correlation matrix, histograms, and top categorical values.
-- **Guided Data Cleaning** — user-directed, per-column cleaning (mean, median, KNN, mode, constant fill, or row drop). Nothing is cleaned automatically — every action requires explicit confirmation.
-- **NL-Query** — ask questions about your data in plain English (e.g. *"average fare by class"*). An LLM agent translates the question into pandas code, runs it, and returns the answer. This is **not** semantic search — no embeddings or vector similarity are involved.
-- **Multi-sheet Excel support** — pick which sheet to work with before anything else happens.
-- **Full reset** — one-click "Start Over" restores the dataset to its original, untouched state.
-- **Export** — download your cleaned dataset in the same format you uploaded it in (CSV → CSV, XLSX → XLSX).
+- **Automated EDA** — on upload: column type detection, summary stats, missing values, correlation matrix, histograms, top categorical values.
+- **ML Guide** — pick the column to predict (one is suggested) and get:
+  - **the problem type**: binary or multiclass classification, or regression, with the class balance;
+  - **data checks, most important first**, each with what to do about it. They cover beginner traps a normal EDA misses: zeros that really mean "missing" (Glucose = 0 in the Pima diabetes data), class imbalance, possible target leakage, ID columns, duplicates, skew, outliers, collinear features and too few rows per feature;
+  - **an ordered preprocessing plan** and **which metric to judge by**, and why (ROC-AUC instead of accuracy on imbalanced data);
+  - **models to try**, each with a reason and a "watch out";
+  - **real cross-validated baseline scores** for Logistic/Linear Regression, Random Forest and Gradient Boosting against a do-nothing dummy model, computed on your data;
+  - **runnable scikit-learn starter code** reproducing the best baseline;
+  - **"Explain this in plain English"**: the local LLM rewrites the analysis for a beginner, streamed as it writes. It is given only the computed facts, so it can't invent numbers.
+- **"Which model should I use?" in the chat** is recognised as a modelling question and answered from the ML Guide, not refused.
+- **Guided cleaning** — per-column mean, median, KNN, mode, constant fill or row drop. Nothing is cleaned automatically; every action is confirmed first.
+- **NL-Query** — plain-English questions answered by generated pandas code:
+  - **Grounded answers.** The answer is the return value of the executed code, never the model's prose. Grouped results come back as real tables.
+  - **Refuses instead of guessing.** The planner must declare whether the question is answerable. A second, narrow *reviewer* call then checks every column whose name does not appear in the question. It catches stand-ins, such as "average income" answered with a `fare` column, and the engine replies "can't answer from this dataset" with the columns that do exist.
+  - **Self-correction.** Unknown columns, invalid JSON and runtime errors are sent back to the model, which gets up to 3 attempts.
+  - **Restricted execution.** A static AST check blocks imports, dunder access, `eval`/`open` and pandas file I/O. Code runs on a copy of the data, with a builtin whitelist and an enforced timeout.
+  - **Transparent.** Every answer shows the generated code, the columns used, the time taken and the number of attempts.
+- **Start model button** — loads the local model before your first question, so the first answer doesn't pay the 20–60 s load time.
+- **Multi-sheet Excel**, **full reset** to the original upload, and **export** in the uploaded format.
+
+NL-Query is not semantic search: no embeddings or vector similarity are involved.
 
 ---
 
 ## Tech Stack
 
-| Layer      | Technology                                      |
-|------------|--------------------------------------------------|
-| Frontend   | React (JavaScript), Tailwind CSS, Recharts / Chart.js |
-| Backend    | FastAPI (Python), Uvicorn                        |
-| Data       | Pandas                                           |
-| AI Agent   | LangChain (`create_pandas_dataframe_agent`)      |
-| File Types | CSV, Excel (`.xlsx`), including multi-sheet files |
+| Layer      | Technology |
+|------------|------------|
+| Frontend   | React 19 (JavaScript), Vite, Tailwind CSS v4, Recharts |
+| Backend    | FastAPI, Uvicorn, Pandas, scikit-learn (KNN imputation) |
+| LLM        | Ollama (`llama3.1` by default) via `langchain-ollama`, JSON-mode structured output |
+| Tests      | pytest, FastAPI TestClient, a fake LLM for deterministic agent tests |
+| File types | CSV, Excel (`.xlsx`), including multi-sheet files |
 
 ---
 
-## How It Works
+## How NL-Query works
 
-1. **Upload** a CSV or XLSX file.
-2. If the XLSX file has multiple sheets, you're prompted to **pick one** before anything else happens.
-3. The backend loads the file and returns an **automated EDA report** on the raw data.
-4. Review the EDA report, including a missing-value breakdown per column.
-5. To clean missing data:
-   - Pick a column and a cleaning method.
-   - Confirm the exact effect (e.g. *"This will fill 42 missing values in 'Age' with the median — proceed?"*).
-   - Only on confirmation does the backend mutate the working data. This is irreversible on its own step — there's no per-step undo.
-   - The EDA report refreshes automatically to reflect the change.
-6. Repeat cleaning for as many columns as needed.
-7. Hit **Start Over** at any time to discard all cleaning and reset to the original upload. This is the only rollback mechanism.
-8. Use the **NL-Query chat** to ask questions — it always runs against the *current* (possibly cleaned) working data.
-9. Hit **Finish** to export the current working data as a downloadable file, in the same format you uploaded.
+```
+question + dataframe schema (column names, dtypes, missing counts, sample values)
+   │
+   ▼
+planner LLM (JSON mode) ──► {answerable, columns_used, code, explanation}
+   │
+   ├─ answerable = false ───────────────────────► "can't answer" + reason
+   ├─ unknown column / bad JSON / unsafe code ──► error fed back to the LLM (max 3 attempts)
+   ▼
+reviewer LLM, only for columns not named in the question
+   ├─ column is a stand-in ─────────────────────► "can't answer" + available columns
+   ▼
+AST safety check ─► restricted exec on a copy of df (builtin whitelist, timeout)
+   │
+   ▼
+result object ─► number | table {columns, rows} | text
+```
 
----
-
-## Session Model
-
-Each upload creates an in-memory session (no persistent storage, no multi-dataset library):
-
-- `original_df` — untouched snapshot from upload/sheet-selection, kept for full reset
-- `working_df` — the DataFrame that cleaning actions mutate, and that EDA/NL-Query operate on
-- `filename`, `file_format` (`csv` / `xlsx`), `active_sheet` (if applicable)
-
-Only one active dataset is supported per session at a time.
-
----
-
-## API Endpoints
-
-| Method | Endpoint                          | Description |
-|--------|------------------------------------|--------------|
-| `POST` | `/upload`                          | Upload a CSV/XLSX file; returns `dataset_id`, sheet list (if XLSX), and raw EDA (if no sheet selection is needed) |
-| `POST` | `/select-sheet/{dataset_id}`       | (XLSX only) Set active sheet, initialize session, return EDA |
-| `GET`  | `/eda/{dataset_id}`                | Return EDA report reflecting current working data |
-| `POST` | `/clean/apply/{dataset_id}`        | Apply a confirmed cleaning action; returns updated EDA |
-| `POST` | `/reset/{dataset_id}`              | Restore working data from the original snapshot |
-| `POST` | `/query/{dataset_id}`              | Run an NL-Query question against the current working data |
-| `GET`  | `/export/{dataset_id}`             | Download the current working data in the original upload format |
-| `DELETE` | `/dataset/{dataset_id}`          | Clear the session from memory |
-
-Full request/response schemas are documented in [`docs/api-schemas.md`](docs/api-schemas.md) *(or inline in the project spec)*.
+Code: [`nl_query_agent.py`](backend/app/core/nl_query_agent.py), [`code_safety.py`](backend/app/core/code_safety.py), [`llm.py`](backend/app/core/llm.py).
 
 ---
 
@@ -81,18 +75,28 @@ Full request/response schemas are documented in [`docs/api-schemas.md`](docs/api
 ### Prerequisites
 
 - Python 3.10+
-- Node.js 18+
-- An API key from an LLM provider (OpenAI, Anthropic, etc.) for the NL-Query agent
+- Node.js 20+
+- [Ollama](https://ollama.com) installed and running
 
-### Backend Setup
+### 1. Pull the model
+
+```bash
+ollama pull llama3.1
+```
+
+Any Ollama model works. Larger or code-tuned models (for example `qwen2.5-coder:7b`) write better pandas. Set `NL_QUERY_MODEL` to switch.
+
+### 2. Backend
 
 ```bash
 cd backend
-pip install -r requirements.txt
-uvicorn main:app --reload
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload
 ```
 
-### Frontend Setup
+API docs: http://localhost:8000/docs
+
+### 3. Frontend
 
 ```bash
 cd frontend
@@ -100,14 +104,59 @@ npm install
 npm run dev
 ```
 
-### Environment Variables
+Open http://localhost:5173 and click **Start model** in the header.
 
-Create a `.env` file in the backend directory:
+### Configuration (optional)
+
+Create `backend/.env` to override the defaults:
 
 ```env
-OPENAI_API_KEY=your_key_here
-# or ANTHROPIC_API_KEY=your_key_here, depending on provider
+NL_QUERY_MODEL=llama3.1
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_KEEP_ALIVE=30m        # how long the model stays loaded after the last question
+OLLAMA_NUM_CTX=8192          # context window used by both warm-up and queries
+FRONTEND_ORIGINS=http://localhost:5173
 ```
+
+### Tests
+
+```bash
+cd backend
+pytest
+```
+
+The agent tests use a fake LLM, so they run without Ollama (and in CI).
+
+### Evaluation
+
+[`evals/run_eval.py`](backend/evals/run_eval.py) scores the engine against the real local model on 18 questions with known answers. The categories are table facts, aggregation, filtering, grouping, synonyms and refusals (questions about data the table does not have). It reports accuracy per category and latency, so you can compare models:
+
+```bash
+cd backend
+python -m evals.run_eval
+python -m evals.run_eval --model qwen2.5-coder:7b
+```
+
+---
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `POST` | `/upload` | Upload a CSV/XLSX file; returns `dataset_id`, sheet list (multi-sheet XLSX) or the EDA report |
+| `POST` | `/select-sheet/{dataset_id}` | (XLSX only) Pick the active sheet; returns the EDA report |
+| `GET`  | `/eda/{dataset_id}` | EDA report for the current working data |
+| `POST` | `/clean/apply/{dataset_id}` | Apply a confirmed cleaning action; returns the updated EDA |
+| `POST` | `/reset/{dataset_id}` | Restore the original upload |
+| `POST` | `/query/{dataset_id}` | Ask an NL-Query question; returns `answer`, `result_type` (`number`/`table`/`text`/`unanswerable`), `table`, `generated_code`, `columns_used`, `attempts`, `duration_ms` |
+| `GET`  | `/export/{dataset_id}` | Download the current data in the uploaded format |
+| `DELETE` | `/dataset/{dataset_id}` | Clear the session |
+| `POST` | `/guide/{dataset_id}` | ML Guide report for `{"target": "<column>"}` (or the suggested target); cached until the data changes |
+| `POST` | `/guide/{dataset_id}/explain` | Plain-English explanation of the report, streamed as text |
+| `GET`  | `/llm/status` | Is Ollama running, is the model installed, is it loaded |
+| `POST` | `/llm/warmup` | Load the model into memory |
+
+Errors use one shape: `{"error": "<code>", "message": "<text>"}`. If Ollama is not reachable, the response is a 503 with `llm_unavailable`.
 
 ---
 
@@ -116,47 +165,50 @@ OPENAI_API_KEY=your_key_here
 ```
 .
 ├── backend/
-│   ├── main.py              # FastAPI app & routes
-│   ├── eda.py                # EDA profiling module
-│   ├── cleaning.py           # Guided cleaning logic
-│   ├── nl_query.py           # LangChain pandas agent
-│   └── session.py            # In-memory session/dataset store
-├── frontend/
-│   ├── src/
-│   │   ├── components/       # Upload, EDA dashboard, cleaning panel, chat, etc.
-│   │   └── App.jsx
-│   └── package.json
-└── README.md
+│   ├── app/
+│   │   ├── main.py              # FastAPI app, CORS, routers
+│   │   ├── config.py            # settings from env / .env
+│   │   ├── models.py            # Pydantic request/response schemas
+│   │   ├── exceptions.py        # exception -> {error, message} handlers
+│   │   ├── session_store.py     # in-memory original_df / working_df per dataset
+│   │   ├── core/
+│   │   │   ├── eda.py           # profiling engine
+│   │   │   ├── cleaning.py      # guided cleaning methods
+│   │   │   ├── file_io.py       # CSV/XLSX read and export
+│   │   │   ├── ml_guide.py      # problem type, data checks, baselines, starter code
+│   │   │   ├── guide_explainer.py # plain-English explanation, "which model?" routing
+│   │   │   ├── nl_query_agent.py# NL-Query pipeline
+│   │   │   ├── code_safety.py   # AST checks + restricted runner
+│   │   │   └── llm.py           # Ollama client, status, warm-up
+│   │   └── routers/             # upload, eda, cleaning, guide, query, export, session, llm
+│   ├── tests/                   # pytest suite (fake LLM, no Ollama needed)
+│   ├── evals/run_eval.py        # accuracy eval against the real local model
+│   ├── requirements.txt
+│   └── requirements-dev.txt
+└── frontend/
+    └── src/
+        ├── api/client.js        # fetch wrappers
+        ├── hooks/               # useDatasetSession, useMlGuide, useModelStatus
+        └── components/          # upload, eda, guide, cleaning, query, shared
 ```
 
 ---
 
-## Constraints & Design Decisions
+## Design Decisions
 
-- **No multi-dataset library** — single active dataset per session, in-memory only, no persistence.
-- **No upload size/row cap** — this is demo scale.
-- **No step-by-step undo** — only a full reset to the original snapshot.
-- **Cleaning is never automatic** — every mutation requires an explicit user action + confirmation.
-- **Naming convention** — the plain-English query feature is called **NL-Query** everywhere (code, UI, docs). It is intentionally never referred to as "semantic search," since it does not use embeddings or vector similarity.
-
----
+- **Single dataset per session, in memory.** `original_df` is kept untouched for reset; `working_df` is what cleaning changes and what EDA and NL-Query read.
+- **No per-step undo.** Only a full reset.
+- **Cleaning is never automatic.** Every change needs explicit confirmation.
+- **A custom pipeline instead of LangChain's pandas agent.** The deprecated `create_pandas_dataframe_agent` let the model answer in prose, so result types had to be guessed, and small local models used it to answer about columns that don't exist. The structured plan → validate → review → execute → self-correct pipeline fixes both problems. It needs one planner call (plus a short reviewer call only when a column isn't named in the question) instead of a multi-step ReAct loop.
+- **The ML Guide's facts are deterministic.** Problem type, checks, scores and code come from pandas and scikit-learn. The LLM only rephrases them, so a beginner never gets a hallucinated accuracy number.
+- **Why a separate reviewer.** Asked to plan, map columns and write code in one reply, an 8B model still swapped in similar columns. A focused yes/no review per column is a much easier task for a small model, and it only runs when needed.
 
 ## Security Notes
 
-The NL-Query feature executes LLM-generated Python code against your dataframe via LangChain's `create_pandas_dataframe_agent`. This is a real code-execution surface. It's acceptable for a portfolio/demo project, but if you plan to expose this beyond local/personal use, add sandboxing, timeouts, and resource limits before treating it as production-hardened.
-
----
-
-## Roadmap
-
-- [ ] Backend EDA module
-- [ ] Session & cleaning logic
-- [ ] NL-Query agent integration
-- [ ] React frontend
-- [ ] Deployment guide
+NL-Query executes model-written Python. The AST check, builtin whitelist, data copy and timeout remove the realistic failure modes (writing files, imports, infinite loops, mutating your data), but a CPython `exec` is not a true sandbox. For anything beyond local, single-user use, run the code in a separate process or container with resource limits.
 
 ---
 
 ## License
 
-MIT (or your preferred license)
+MIT

@@ -9,9 +9,9 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import FRONTEND_ORIGINS
+from app.config import FRONTEND_ORIGINS, LOCAL_ORIGIN_REGEX
 from app.exceptions import EXCEPTION_HANDLERS
-from app.routers import cleaning, eda, export, query, session, upload
+from app.routers import cleaning, eda, export, guide, llm, query, session, upload
 
 app = FastAPI(
     title="EDA + NL-Query Tool",
@@ -25,6 +25,9 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=FRONTEND_ORIGINS,
+    # Vite moves to the next free port when 5173 is taken; accept any
+    # local port so the dev setup keeps working.
+    allow_origin_regex=LOCAL_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -39,6 +42,8 @@ app.include_router(cleaning.router)
 app.include_router(query.router)
 app.include_router(export.router)
 app.include_router(session.router)
+app.include_router(llm.router)
+app.include_router(guide.router)
 
 
 @app.get("/health")
