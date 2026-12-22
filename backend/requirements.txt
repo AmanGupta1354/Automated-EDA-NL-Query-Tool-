@@ -5,8 +5,7 @@ numpy
 scikit-learn
 openpyxl
 python-multipart
-langchain
-langchain-experimental
-langchain-google-genai
 python-dotenv
-tabulate
+httpx
+langchain-core
+langchain-ollama

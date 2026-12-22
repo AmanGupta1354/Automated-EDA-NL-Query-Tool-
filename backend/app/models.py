@@ -73,12 +73,35 @@ class QueryRequest(BaseModel):
     question: str = Field(..., min_length=1)
 
 
+class QueryTable(BaseModel):
+    columns: list[str]
+    rows: list[list[Any]]
+    total_rows: int
+    truncated: bool
+
+
 class QueryResponse(BaseModel):
     dataset_id: str
     question: str
     answer: str
-    generated_code: str | None
-    result_type: Literal["text", "number", "table"]
+    result_type: Literal["text", "number", "table", "unanswerable", "guide"]
+    generated_code: str | None = None
+    explanation: str | None = None
+    table: QueryTable | None = None
+    columns_used: list[str] = Field(default_factory=list)
+    attempts: int
+    duration_ms: int
+
+
+class GuideRequest(BaseModel):
+    target: str | None = None
+
+
+class LLMStatusResponse(BaseModel):
+    ollama_running: bool
+    model: str
+    model_installed: bool
+    model_loaded: bool
 
 
 class DeleteResponse(BaseModel):

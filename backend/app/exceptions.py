@@ -10,6 +10,8 @@ from fastapi.responses import JSONResponse
 
 from app.core.cleaning import CleaningError
 from app.core.file_io import UnsupportedFileTypeError
+from app.core.llm import LLMUnavailableError
+from app.core.ml_guide import GuideError
 from app.core.nl_query_agent import NLQueryError
 from app.session_store import (
     DatasetNotFoundError,
@@ -53,6 +55,14 @@ async def handle_nl_query_error(request: Request, exc: NLQueryError):
     return _error_json(500, "agent_execution_failed", exc.message)
 
 
+async def handle_llm_unavailable(request: Request, exc: LLMUnavailableError):
+    return _error_json(503, "llm_unavailable", exc.message)
+
+
+async def handle_guide_error(request: Request, exc: GuideError):
+    return _error_json(400, "invalid_target", exc.message)
+
+
 EXCEPTION_HANDLERS = [
     (DatasetNotFoundError, handle_dataset_not_found),
     (SheetSelectionRequiredError, handle_sheet_selection_required),
@@ -60,4 +70,6 @@ EXCEPTION_HANDLERS = [
     (UnsupportedFileTypeError, handle_unsupported_file_type),
     (CleaningError, handle_cleaning_error),
     (NLQueryError, handle_nl_query_error),
+    (LLMUnavailableError, handle_llm_unavailable),
+    (GuideError, handle_guide_error),
 ]
