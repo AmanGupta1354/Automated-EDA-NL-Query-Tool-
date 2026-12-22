@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import QueryResult from "./QueryResult";
 
 const EXAMPLE_GROUPS = [
@@ -23,10 +23,19 @@ const EXAMPLE_GROUPS = [
   },
 ];
 
+const QUICK = EXAMPLE_GROUPS.flatMap((g) => g.questions);
+
 export default function NlQueryChat({ onQuery, modelLoaded, onAnswered }) {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([]);
   const [asking, setAsking] = useState(false);
+  const scrollRef = useRef(null);
+
+  // Keep the newest answer in view so nobody has to scroll for it.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [messages.length, asking]);
 
   const ask = async (text) => {
     const trimmed = text.trim();
@@ -52,17 +61,15 @@ export default function NlQueryChat({ onQuery, modelLoaded, onAnswered }) {
   };
 
   return (
-    <div className="flex flex-col rounded-xl border border-gray-200 bg-white">
+    <div className="flex flex-col rounded-xl border border-gray-200 bg-white xl:h-full xl:min-h-0">
       <div className="border-b border-gray-200 px-6 py-4">
         <h2 className="text-lg font-semibold text-gray-800">Ask</h2>
         <p className="text-xs text-gray-500">
-          Ask about your data (a local model writes pandas code and runs it on the current,
-          cleaned dataset), what to do with it (model, cleaning, encoding), or any ML or
-          statistics concept. Questions on other subjects are declined.
+          Tap a question or type your own: your data, what to do with it, or any ML concept.
         </p>
       </div>
 
-      <div className="flex max-h-[32rem] flex-col gap-4 overflow-y-auto px-6 py-4">
+      <div ref={scrollRef} className="flex max-h-[32rem] flex-col gap-4 overflow-y-auto px-6 py-4 xl:max-h-none xl:min-h-0 xl:flex-1">
         {messages.length === 0 && (
           <div className="flex flex-col gap-2">
             <p className="text-sm text-gray-400">Try one of these:</p>
@@ -106,6 +113,22 @@ export default function NlQueryChat({ onQuery, modelLoaded, onAnswered }) {
           </p>
         )}
       </div>
+
+      {messages.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto border-t border-gray-200 px-6 pt-3" aria-label="Quick questions">
+          {QUICK.map((q) => (
+            <button
+              key={q}
+              type="button"
+              onClick={() => ask(q)}
+              disabled={asking}
+              className="shrink-0 rounded-full border border-gray-200 px-3 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="flex gap-2 border-t border-gray-200 px-6 py-4">
         <input

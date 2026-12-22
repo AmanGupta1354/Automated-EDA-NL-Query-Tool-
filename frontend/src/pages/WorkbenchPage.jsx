@@ -17,10 +17,10 @@ export default function WorkbenchPage() {
         eyebrow="03 / CLEAN & ASK"
         title="Fix it, then"
         accent="ask it"
-        description="Each column with gaps gets a suggested method and the reason; nothing changes until you confirm. The chat answers questions about this data and about ML."
+        description="Use a suggested fix per column, then ask questions. Nothing changes until you confirm."
       />
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
-        <motion.div {...enter(0.1)}>
+      <div className="grid grid-cols-1 gap-6 xl:h-[calc(100vh-16rem)] xl:min-h-[34rem] xl:grid-cols-2">
+        <motion.div {...enter(0.1)} className="xl:min-h-0">
           <CleaningPanel
             datasetId={session.datasetId}
             eda={session.eda}
@@ -29,7 +29,7 @@ export default function WorkbenchPage() {
             loading={session.loading}
           />
         </motion.div>
-        <motion.div {...enter(0.2)} className="xl:sticky xl:top-24">
+        <motion.div {...enter(0.2)} className="xl:min-h-0">
           <NlQueryChat onQuery={session.query} modelLoaded={Boolean(model.status?.model_loaded)} onAnswered={model.refresh} />
         </motion.div>
       </div>

@@ -236,9 +236,9 @@ body {
   --color-gray-100: rgba(20, 119, 90, 0.18);
   --color-gray-200: rgba(116, 228, 187, 0.14);
   --color-gray-300: rgba(116, 228, 187, 0.26);
-  --color-gray-400: #6E9C8B;
-  --color-gray-500: #8DB9A8;
-  --color-gray-600: #ADD4C5;
+  --color-gray-400: #86B5A3;
+  --color-gray-500: #A3CDBD;
+  --color-gray-600: #BEE0D3;
   --color-gray-700: #CDEAE0;
   --color-gray-800: #E7F7F1;
   --color-gray-900: #FFFFFF;
@@ -246,6 +246,7 @@ body {
   --color-sky-50: rgba(20, 119, 90, 0.16);
   --color-sky-100: rgba(53, 199, 150, 0.18);
   --color-sky-300: rgba(116, 228, 187, 0.38);
+  --color-sky-500: #35C796;
   --color-sky-600: #35C796;
   --color-sky-700: #74E4BB;
   --color-sky-800: #B6F4DB;
@@ -260,21 +261,28 @@ body {
   --color-emerald-50: rgba(20, 119, 90, 0.18);
   --color-emerald-100: rgba(53, 199, 150, 0.2);
   --color-emerald-500: #35C796;
+  --color-emerald-600: #35C796;
   --color-emerald-700: #74E4BB;
   --color-emerald-800: #B6F4DB;
   --color-green-50: rgba(20, 119, 90, 0.18);
   --color-green-800: #B6F4DB;
 
   --color-amber-50: rgba(242, 140, 40, 0.1);
+  --color-amber-100: rgba(242, 140, 40, 0.18);
   --color-amber-200: rgba(242, 140, 40, 0.35);
   --color-amber-400: #F28C28;
   --color-amber-500: #F28C28;
   --color-amber-800: #F9C38E;
 
   --color-red-50: rgba(242, 140, 40, 0.12);
+  --color-red-100: rgba(242, 140, 40, 0.2);
+  --color-red-200: rgba(242, 140, 40, 0.35);
+  --color-red-300: rgba(242, 140, 40, 0.5);
   --color-red-500: #F28C28;
   --color-red-600: #F6A75A;
   --color-red-700: #F9C38E;
+  --color-red-800: #F9C38E;
+  --color-red-900: #FFFFFF;
 }
 
 .grove-app [class*="bg-white"] {
@@ -298,7 +306,16 @@ body {
   color: #E7F7F1;
 }
 
+.grove-app pre,
+.grove-app code {
+  background: rgba(1, 8, 5, 0.78) !important;
+  color: #CDEAE0 !important;
+}
+
 .grove-app pre {
-  background: rgba(1, 8, 5, 0.75) !important;
   border: 1px solid var(--hairline);
+}
+
+.grove-app input::placeholder {
+  color: #86B5A3;
 }

@@ -4,22 +4,36 @@ import Explanation from "./Explanation";
 import FindingsList from "./FindingsList";
 import ProblemSummary from "./ProblemSummary";
 import StarterCode from "./StarterCode";
+import { useState } from "react";
+import { SectionTabs } from "../../workspace/SectionTabs";
 
-function Section({ title, hint, children }) {
+function Section({ hint, children }) {
   return (
-    <section className="flex flex-col gap-2">
-      <div>
-        <h3 className="text-sm font-semibold text-gray-800">{title}</h3>
-        {hint && <p className="text-xs text-gray-500">{hint}</p>}
-      </div>
+    <section className="flex flex-col gap-3">
+      {hint && <p className="text-xs text-gray-500">{hint}</p>}
       {children}
     </section>
   );
 }
 
+function guideTabs(report) {
+  const high = report.findings.filter((f) => f.severity === "high").length;
+  return [
+    { id: "check", label: "Check", badge: report.findings.length, warn: high > 0 },
+    { id: "prepare", label: "Prepare" },
+    { id: "encode", label: "Encode & scale" },
+    { id: "models", label: "Models", badge: report.models.length },
+    { id: "scores", label: "Scores" },
+    { id: "code", label: "Code" },
+    { id: "explain", label: "Explain" },
+  ];
+}
+
 export default function MlGuidePanel({ guide, columns, modelReady }) {
   const { target, report, loading, error, explanation, explaining, load, explain } = guide;
   const options = report?.candidate_targets ?? columns;
+  const [tab, setTab] = useState("check");
+  const tabs = report ? guideTabs(report) : [];
 
   return (
     <div className="flex flex-col gap-6 rounded-xl border border-gray-200 bg-white p-6">
@@ -64,61 +78,59 @@ export default function MlGuidePanel({ guide, columns, modelReady }) {
       {report && !loading && (
         <>
           <ProblemSummary report={report} />
-
-          <Section title="1. Check the data" hint="Problems that would mislead a model, most important first.">
-            <FindingsList findings={report.findings} />
-          </Section>
-
-          <Section title="2. Prepare the data" hint="Do these steps in order.">
-            <ol className="ml-5 list-decimal space-y-1 text-sm text-gray-700">
-              {report.preprocessing.map((step) => (
-                <li key={step}>{step}</li>
-              ))}
-            </ol>
-          </Section>
-
-          <Section
-            title="3. Encode and scale the features"
-            hint="Models need numbers on comparable scales. The right encoder or scaler for each column, and why."
-          >
-            <EncodingTable encoding={report.encoding} />
-          </Section>
-
-          <Section title="4. Models to try">
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {report.models.map((m) => (
-                <div key={m.name} className="rounded-lg border border-gray-200 p-3 text-sm">
-                  <p className="font-medium text-gray-900">{m.name}</p>
-                  <p className="mt-1 text-gray-600">{m.why}</p>
-                  <p className="mt-1 text-xs text-gray-500">Watch out: {m.watch_out}</p>
-                </div>
-              ))}
-            </div>
-          </Section>
-
-          <Section title="5. How they actually score on your data">
-            <BaselineTable baselines={report.baselines} />
-          </Section>
-
-          <StarterCode code={report.starter_code} />
-
-          <div className="flex flex-col gap-3">
-            {!explanation && (
-              <button
-                type="button"
-                onClick={explain}
-                disabled={explaining}
-                className="self-start rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50"
-              >
-                {explaining
-                  ? modelReady
-                    ? "Reading the analysis…"
-                    : "Loading the model, then reading the analysis…"
-                  : "Explain this in plain English"}
-              </button>
+          <SectionTabs tabs={tabs} active={tab} onChange={setTab}>
+            {tab === "check" && (
+              <Section hint="Problems that would mislead a model, most important first.">
+                <FindingsList findings={report.findings} />
+              </Section>
             )}
-            {explanation && <Explanation text={explanation} streaming={explaining} />}
-          </div>
+            {tab === "prepare" && (
+              <Section hint="Do these steps in order.">
+                <ol className="ml-5 list-decimal space-y-1.5 text-sm text-gray-700">
+                  {report.preprocessing.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              </Section>
+            )}
+            {tab === "encode" && (
+              <Section hint="Models need numbers on comparable scales. The right encoder or scaler for each column, and why.">
+                <EncodingTable encoding={report.encoding} />
+              </Section>
+            )}
+            {tab === "models" && (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {report.models.map((m) => (
+                  <div key={m.name} className="rounded-lg border border-gray-200 p-3 text-sm">
+                    <p className="font-medium text-gray-900">{m.name}</p>
+                    <p className="mt-1 text-gray-600">{m.why}</p>
+                    <p className="mt-1 text-xs text-gray-500">Watch out: {m.watch_out}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            {tab === "scores" && <BaselineTable baselines={report.baselines} />}
+            {tab === "code" && <StarterCode code={report.starter_code} />}
+            {tab === "explain" && (
+              <div className="flex flex-col gap-3">
+                {!explanation && (
+                  <button
+                    type="button"
+                    onClick={explain}
+                    disabled={explaining}
+                    className="self-start rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50"
+                  >
+                    {explaining
+                      ? modelReady
+                        ? "Reading the analysis…"
+                        : "Loading the model, then reading the analysis…"
+                      : "Explain this in plain English"}
+                  </button>
+                )}
+                {explanation && <Explanation text={explanation} streaming={explaining} />}
+              </div>
+            )}
+          </SectionTabs>
         </>
       )}
     </div>

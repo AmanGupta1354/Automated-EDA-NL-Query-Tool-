@@ -12,7 +12,7 @@ export default function OverviewPage() {
         eyebrow="01 / OVERVIEW"
         title="What's in"
         accent={session.filename}
-        description={`${eda.shape.rows.toLocaleString()} rows and ${eda.shape.columns} columns. Types, gaps, distributions and correlations at a glance.`}
+        description={`${eda.shape.rows.toLocaleString()} rows, ${eda.shape.columns} columns. Switch tabs to see gaps, distributions and correlations.`}
         next={{ to: "/app/guide", label: "What should I do with it?" }}
       />
       <motion.div

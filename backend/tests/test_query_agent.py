@@ -3,6 +3,7 @@ own logic: guards, safety, self-correction and result formatting."""
 
 import json
 
+import pandas as pd
 import pytest
 
 from app.core.code_safety import CodeExecutionError, UnsafeCodeError, referenced_columns, run_code, validate_code
@@ -257,3 +258,21 @@ def test_schema_lists_columns_types_and_missing(titanic_df):
     schema = describe_schema(titanic_df)
     assert "'age' (float64, 2 missing)" in schema
     assert "'sex'" in schema
+
+
+def test_per_column_series_keeps_column_names():
+    from app.core.nl_query_agent import format_result
+
+    df = pd.DataFrame({"a": [1.0, 3.0], "b": [10.0, 20.0]})
+    result_type, _, table = format_result(df.mean())
+    assert result_type == "table"
+    assert table["columns"] == ["label", "value"]
+    assert [row[0] for row in table["rows"]] == ["a", "b"]
+
+
+def test_filtered_rows_drop_positional_index():
+    from app.core.nl_query_agent import format_result
+
+    df = pd.DataFrame({"a": [1, 5, 9]})
+    _, _, table = format_result(df[df["a"] > 2])
+    assert table["columns"] == ["a"]

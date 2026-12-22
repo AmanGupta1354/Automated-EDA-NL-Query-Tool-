@@ -59,7 +59,7 @@ export default function WorkspaceLayout() {
         </div>
       </header>
 
-      <main className="relative mx-auto max-w-7xl px-6 pb-20 pt-8">
+      <main className="relative mx-auto max-w-7xl px-6 pb-10 pt-6">
         {hasDataset && (
           <div className="mb-4">
             <ErrorBanner message={session.error} onDismiss={session.clearError} />
