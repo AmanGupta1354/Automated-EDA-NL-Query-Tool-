@@ -137,7 +137,8 @@ function OffTopicAnswer({ answer }) {
 const ENGINES = {
   rules: { label: "instant", title: "Answered directly from the data, no model call", className: "bg-grove-700/50 text-grove-200" },
   cache: { label: "cached", title: "Same question on the same data as before", className: "bg-grove-700/50 text-grove-200" },
-  llm: { label: "local model", title: "The local model wrote this code", className: "bg-tangerine-500/15 text-tangerine-300" },
+  cloud: { label: "cloud model", title: "The cloud model wrote this code", className: "bg-grove-700/50 text-grove-200" },
+  local: { label: "local model", title: "The local model on this computer wrote this code", className: "bg-tangerine-500/15 text-tangerine-300" },
 };
 
 export default function QueryResult({ result, onAsk }) {
@@ -193,7 +194,7 @@ export default function QueryResult({ result, onAsk }) {
       {generatedCode && (
         <details className="text-xs text-gray-400">
           <summary className="cursor-pointer select-none hover:text-gray-600">
-            {engine === "llm" ? "Show generated code" : "Show code"}
+            {engine === "cloud" || engine === "local" ? "Show generated code" : "Show code"}
           </summary>
           <pre className="mt-1 overflow-x-auto rounded p-2 font-mono">
             {generatedCode}

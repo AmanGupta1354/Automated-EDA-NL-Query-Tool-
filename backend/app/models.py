@@ -71,6 +71,8 @@ class ResetResponse(BaseModel):
 
 class QueryRequest(BaseModel):
     question: str = Field(..., min_length=1)
+    # "cloud" by default; "local" only after the user agreed to switch.
+    engine: Literal["cloud", "local"] = "cloud"
 
 
 class QueryTable(BaseModel):
@@ -93,18 +95,20 @@ class QueryResponse(BaseModel):
     related: list[str] = Field(default_factory=list)
     attempts: int
     duration_ms: int
-    # How the answer was produced: "rules" (no model call), "llm", or
-    # "cache" (a repeat of an earlier answer on the same data).
-    engine: Literal["rules", "llm", "cache"] = "rules"
+    # How the answer was produced: "rules" (no model call), "cloud" or
+    # "local" (that engine wrote it), or "cache" (an earlier answer on the
+    # same data).
+    engine: Literal["rules", "cloud", "local", "cache"] = "rules"
 
 
 class GuideRequest(BaseModel):
     target: str | None = None
+    engine: Literal["cloud", "local"] = "cloud"
 
 
 class LLMStatusResponse(BaseModel):
+    cloud_configured: bool
     ollama_running: bool
-    model: str
     model_installed: bool
     model_loaded: bool
 

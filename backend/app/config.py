@@ -32,3 +32,20 @@ OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "8192"))
 # plan or a routing decision). On a CPU every token costs ~0.2 s, so a
 # model that rambles is cut off instead of stalling the chat.
 OLLAMA_NUM_PREDICT = int(os.environ.get("OLLAMA_NUM_PREDICT", "320"))
+
+# ---- cloud engine (default) -------------------------------------------------
+# A hosted model over Groq's API. The key is read from backend/.env, where it
+# may be named GROQ_API_KEY or grok_api_key (Windows environment names are
+# case-insensitive; dotenv on other systems is not, so both are checked).
+CLOUD_API_KEY = (
+    os.environ.get("GROQ_API_KEY")
+    or os.environ.get("grok_api_key")
+    or os.environ.get("GROK_API_KEY")
+    or ""
+).strip().strip('"').strip("'")
+CLOUD_MODEL = os.environ.get("CLOUD_MODEL", "openai/gpt-oss-120b")
+# Reasoning models think before answering; "low" keeps replies fast. Empty
+# for models without a reasoning setting.
+CLOUD_REASONING_EFFORT = os.environ.get("CLOUD_REASONING_EFFORT", "low")
+CLOUD_MAX_TOKENS = int(os.environ.get("CLOUD_MAX_TOKENS", "1200"))
+CLOUD_TIMEOUT_SECONDS = float(os.environ.get("CLOUD_TIMEOUT_SECONDS", "30"))

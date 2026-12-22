@@ -4,7 +4,8 @@ with known answers, using the real local model.
 
     cd backend
     python -m evals.run_eval                       # default model from config
-    python -m evals.run_eval --model qwen2.5-coder:7b
+    python -m evals.run_eval --engine local          # the local fallback
+    CLOUD_MODEL=<id> python -m evals.run_eval       # another cloud model
 
 Each case checks the engine's structured output (the executed code's
 result), not the model's wording. "unanswerable" cases check that the
@@ -21,6 +22,7 @@ from typing import Any, Callable
 
 import pandas as pd
 
+from app.config import CLOUD_MODEL, NL_QUERY_MODEL
 from app.core.llm import build_chat_model, warmup_model
 from app.core.nl_query_agent import QueryAnswer, answer_question
 
@@ -116,15 +118,21 @@ CASES = [
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--model", help="Ollama model name (default: NL_QUERY_MODEL)")
+    parser.add_argument("--engine", choices=["cloud", "local"], default="cloud", help="which engine to score (default: cloud)")
+    parser.add_argument("--model", help="local engine only: Ollama model name (default: NL_QUERY_MODEL)")
     args = parser.parse_args()
 
-    model_kwargs = {"model": args.model} if args.model else {}
-    status = warmup_model(**model_kwargs)
-    llm = build_chat_model(**model_kwargs)
+    if args.engine == "local":
+        model_kwargs = {"model": args.model} if args.model else {}
+        warmup_model(**model_kwargs)
+        llm = build_chat_model("local", **model_kwargs)
+        label = args.model or NL_QUERY_MODEL
+    else:
+        llm = build_chat_model("cloud")
+        label = CLOUD_MODEL
     df = dataset()
 
-    print(f"Model: {status.model}\n")
+    print(f"Engine: {args.engine} ({label})\n")
     results: list[tuple[Case, bool, float]] = []
     for case in CASES:
         started = time.perf_counter()

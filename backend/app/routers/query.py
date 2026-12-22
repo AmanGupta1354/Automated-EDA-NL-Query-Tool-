@@ -71,14 +71,14 @@ def query_dataset(dataset_id: str, body: QueryRequest) -> QueryResponse:
         return QueryResponse(**{**cached, "question": body.question, "engine": "cache",
                                 "duration_ms": int((time.perf_counter() - started) * 1000)})
 
-    response = _answer(session, dataset_id, body.question, started)
+    response = _answer(session, dataset_id, body.question, started, body.engine)
     if len(session.answer_cache) >= MAX_CACHED_ANSWERS:
         session.answer_cache.pop(next(iter(session.answer_cache)))
     session.answer_cache[key] = response.model_dump()
     return response
 
 
-def _answer(session, dataset_id: str, question: str, started: float) -> QueryResponse:
+def _answer(session, dataset_id: str, question: str, started: float, engine: str) -> QueryResponse:
     df = session.working_df
     columns = [str(c) for c in df.columns]
 
@@ -87,12 +87,12 @@ def _answer(session, dataset_id: str, question: str, started: float) -> QueryRes
         if fast is not None:
             return QueryResponse(dataset_id=dataset_id, question=question, route="data", **asdict(fast))
 
-    decision = route_question(question, df, build_chat_model)
+    decision = route_question(question, df, lambda: build_chat_model(engine))
 
-    def reply(answer: str, result_type: str, engine: str = "rules", **extra) -> QueryResponse:
+    def reply(answer: str, result_type: str, source: str = "rules", **extra) -> QueryResponse:
         return QueryResponse(
             dataset_id=dataset_id, question=question, answer=answer, result_type=result_type,
-            route=decision.route, attempts=0, engine=engine,
+            route=decision.route, attempts=0, engine=source,
             duration_ms=int((time.perf_counter() - started) * 1000), **extra,
         )
 
@@ -121,11 +121,11 @@ def _answer(session, dataset_id: str, question: str, started: float) -> QueryRes
             note = answer_concept(decision.topics, df)
             return reply(note["answer"], "concept", explanation=f"Built-in ML notes: {note['title']}.",
                          related=note["related"])
-        return reply(decision.llm_answer or "", "concept", engine="llm",
-                     explanation="Answered by the local model as an ML tutor (not from your data).")
+        return reply(decision.llm_answer or "", "concept", source=engine,
+                     explanation="Answered by the model as an ML tutor (not from your data).")
 
     if decision.route == "off_topic":
         return reply(OFF_TOPIC_REPLY, "off_topic")
 
-    result = answer_question(df, question)
-    return QueryResponse(dataset_id=dataset_id, question=question, route="data", **asdict(result))
+    result = answer_question(df, question, engine=engine)
+    return QueryResponse(dataset_id=dataset_id, question=question, route="data", **{**asdict(result), "engine": engine})

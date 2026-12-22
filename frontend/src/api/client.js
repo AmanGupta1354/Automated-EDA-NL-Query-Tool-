@@ -79,11 +79,11 @@ export async function resetDataset(datasetId) {
   return handleResponse(response);
 }
 
-export async function queryDataset(datasetId, question) {
+export async function queryDataset(datasetId, question, engine = "cloud") {
   const response = await fetch(`${BASE_URL}/query/${datasetId}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, engine }),
   });
   return handleResponse(response);
 }
@@ -110,11 +110,11 @@ export async function getGuide(datasetId, target) {
 }
 
 /** Streams the plain-English explanation; calls onText with each new piece. */
-export async function explainGuide(datasetId, target, onText) {
+export async function explainGuide(datasetId, target, onText, engine = "cloud") {
   const response = await fetch(`${BASE_URL}/guide/${datasetId}/explain`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ target: target || null }),
+    body: JSON.stringify({ target: target || null, engine }),
   });
   if (!response.ok) {
     return handleResponse(response); // throws with the parsed error

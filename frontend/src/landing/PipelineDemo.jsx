@@ -8,9 +8,9 @@ import { GrowCanvas } from "./GrowCanvas";
 import { PIPELINE } from "./pipeline";
 
 /**
- * The interactive run. Sprout holds out a spreadsheet; the visitor drags it
- * onto the first node. A puff of smoke, a neural network grows along the
- * pipeline, and each step lights up with its result. Then Sprout jumps and
+ * The interactive run. Pixel holds out a spreadsheet; the visitor drags it
+ * onto the first node. A puff of smoke, a neural network builds itself along the
+ * pipeline, and each step lights up with its result. Then Pixel jumps and
  * invites the visitor to do the same with their own data.
  */
 const STEP_MS = 900;
@@ -73,11 +73,11 @@ export function PipelineDemo() {
       <div className="mx-auto max-w-7xl">
         <p className="font-mono text-xs tracking-[0.3em] text-grove-400">TRY IT</p>
         <h2 className="mt-3 max-w-2xl text-[clamp(2rem,4vw,3.25rem)] font-medium leading-tight text-white">
-          Drop a file. <span className="font-serif italic text-grove-200">Watch it grow</span> into a model.
+          Drop a file. <span className="font-serif italic text-grove-200">Watch it become</span> a model.
         </h2>
 
         <div className="mt-14 grid grid-cols-1 items-center gap-6 lg:grid-cols-[260px_1fr]">
-          {/* Sprout and the speech bubble */}
+          {/* Pixel and the speech bubble */}
           <div className="relative flex flex-col items-center gap-2 lg:items-start">
             <div className="min-h-[124px] w-[280px]">
               <SpeechBubble text={bubble} tail="bottom">

@@ -1,6 +1,6 @@
 /**
  * hooks/useMlGuide.js — Loads the ML Guide report for a target column,
- * and the optional plain-English explanation from the local model.
+ * and the optional plain-English explanation from the model.
  *
  * The report is re-fetched whenever `dataVersion` changes (after a
  * cleaning step or a reset), because the backend clears its cached
@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { explainGuide, getGuide } from "../api/client";
 
-export function useMlGuide(datasetId, dataVersion) {
+export function useMlGuide(datasetId, dataVersion, runModel = (task) => task("cloud")) {
   const [target, setTarget] = useState(null);
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -59,16 +59,19 @@ export function useMlGuide(datasetId, dataVersion) {
     setError(null);
     setExplanation("");
     try {
-      await explainGuide(datasetId, target, (text) =>
-        setExplanation((prev) => (prev ?? "") + text)
-      );
+      // runModel tries the cloud model first and, if it fails, lets the
+      // user switch to the local one; each attempt restarts the text.
+      await runModel((engine) => {
+        setExplanation("");
+        return explainGuide(datasetId, target, (text) => setExplanation((prev) => (prev ?? "") + text), engine);
+      });
     } catch (err) {
       setExplanation(null);
       setError(err.message);
     } finally {
       setExplaining(false);
     }
-  }, [datasetId, target]);
+  }, [datasetId, target, runModel]);
 
   return { target, report, loading, error, explanation, explaining, load, explain };
 }

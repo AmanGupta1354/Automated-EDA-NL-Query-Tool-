@@ -5,7 +5,7 @@ import { PageHeader } from "../workspace/PageHeader";
 import { useWorkspace } from "../workspace/WorkspaceContext";
 
 export default function WorkbenchPage() {
-  const { session, model } = useWorkspace();
+  const { session, model, engine } = useWorkspace();
   const enter = (delay) => ({
     initial: { opacity: 0, y: 24 },
     animate: { opacity: 1, y: 0 },
@@ -30,7 +30,12 @@ export default function WorkbenchPage() {
           />
         </motion.div>
         <motion.div {...enter(0.2)} className="xl:min-h-0">
-          <NlQueryChat onQuery={session.query} modelLoaded={Boolean(model.status?.model_loaded)} onAnswered={model.refresh} />
+          <NlQueryChat
+            onQuery={(question) => engine.run((eng) => session.query(question, eng))}
+            engine={engine.engine}
+            waitingForChoice={engine.prompt?.phase === "ask" || engine.prompt?.phase === "loading"}
+            onAnswered={model.refresh}
+          />
         </motion.div>
       </div>
     </>

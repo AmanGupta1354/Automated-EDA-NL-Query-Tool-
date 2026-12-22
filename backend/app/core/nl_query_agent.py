@@ -53,7 +53,7 @@ from app.core.code_safety import (
     run_code,
     validate_code,
 )
-from app.core.llm import LLMUnavailableError, build_chat_model
+from app.core.llm import CloudLLMError, LLMUnavailableError, build_chat_model
 
 MAX_ATTEMPTS = 3
 SAMPLE_VALUES_PER_COLUMN = 3
@@ -150,9 +150,9 @@ class QueryAnswer:
     columns_used: list[str] = field(default_factory=list)
     attempts: int = 0
     duration_ms: int = 0
-    # "rules": answered by fast_answers without the model; "llm": the model
-    # wrote the code; "cache": a repeat of an earlier answer.
-    engine: str = "llm"
+    # "rules": answered by fast_answers without a model; otherwise the
+    # engine ("cloud" / "local") that wrote the code.
+    engine: str = "cloud"
 
 
 class _RetryableError(Exception):
@@ -365,14 +365,14 @@ def format_result(result: Any) -> tuple[str, str, dict | None]:
 # ---- entry point -------------------------------------------------------------
 
 
-def answer_question(df: pd.DataFrame, question: str, llm=None) -> QueryAnswer:
+def answer_question(df: pd.DataFrame, question: str, llm=None, engine: str = "cloud") -> QueryAnswer:
     """Answer a question about df (always the session's current
-    working_df). Raises NLQueryError or LLMUnavailableError."""
+    working_df). Raises NLQueryError, CloudLLMError or LLMUnavailableError."""
     if not question or not question.strip():
         raise NLQueryError("Question cannot be empty.")
 
     started = time.perf_counter()
-    llm = llm or build_chat_model()
+    llm = llm or build_chat_model(engine)
     messages = _build_messages(df, question.strip())
     last_error = "unknown error"
     last_code: str | None = None
@@ -380,9 +380,11 @@ def answer_question(df: pd.DataFrame, question: str, llm=None) -> QueryAnswer:
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             reply = llm.invoke(messages)
+        except CloudLLMError:
+            raise
         except (ConnectionError, OSError) as exc:
             raise LLMUnavailableError(
-                "Could not reach Ollama. Make sure the Ollama app is running."
+                "Could not reach the local model. Make sure the Ollama app is running."
             ) from exc
         except Exception as exc:
             if "not found" in str(exc).lower():

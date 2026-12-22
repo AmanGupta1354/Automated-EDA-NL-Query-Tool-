@@ -29,7 +29,7 @@ function guideTabs(report) {
   ];
 }
 
-export default function MlGuidePanel({ guide, columns, modelReady }) {
+export default function MlGuidePanel({ guide, columns, engine }) {
   const { target, report, loading, error, explanation, explaining, load, explain } = guide;
   const options = report?.candidate_targets ?? columns;
   const [tab, setTab] = useState("check");
@@ -121,9 +121,9 @@ export default function MlGuidePanel({ guide, columns, modelReady }) {
                     className="self-start rounded-lg border border-sky-300 bg-sky-50 px-4 py-2 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50"
                   >
                     {explaining
-                      ? modelReady
-                        ? "Reading the analysis…"
-                        : "Loading the model, then reading the analysis…"
+                      ? engine === "local"
+                        ? "Reading the analysis (the local model is slower)…"
+                        : "Reading the analysis…"
                       : "Explain this in plain English"}
                   </button>
                 )}

@@ -5,6 +5,7 @@ import ExportButton from "../components/shared/ExportButton";
 import ModelStatus from "../components/shared/ModelStatus";
 import SheetPicker from "../components/upload/SheetPicker";
 import ThreadField from "../fx/ThreadField";
+import { EngineDock } from "./EngineDock";
 import { NavSlider } from "./NavSlider";
 import { UploadStage } from "./UploadStage";
 import { useWorkspace } from "./WorkspaceContext";
@@ -12,7 +13,7 @@ import { Wordmark } from "./Wordmark";
 
 /** Workspace shell: header with the page slider, then the current page. */
 export default function WorkspaceLayout() {
-  const { session, model, ready } = useWorkspace();
+  const { session, model, engine, ready } = useWorkspace();
   const location = useLocation();
   const hasDataset = Boolean(session.datasetId);
 
@@ -40,9 +41,9 @@ export default function WorkspaceLayout() {
             <ModelStatus
               status={model.status}
               backendDown={model.backendDown}
-              warming={model.warming}
-              warmupError={model.warmupError}
-              onWarmup={model.warmup}
+              engine={engine.engine}
+              loading={engine.prompt?.phase === "loading"}
+              onUseCloud={engine.backToCloud}
             />
             {hasDataset && (
               <>
@@ -77,6 +78,7 @@ export default function WorkspaceLayout() {
           </motion.div>
         </AnimatePresence>
       </main>
+      <EngineDock />
     </div>
   );
 }

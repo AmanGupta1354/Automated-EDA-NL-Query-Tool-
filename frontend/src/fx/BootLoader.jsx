@@ -9,10 +9,10 @@ import ThreadField from "./ThreadField";
  * a short boot log runs, then the screen wipes away with a glitch.
  */
 const LOG = [
-  "mount  local model ........ llama3.1",
+  "link   cloud model ........ ok",
   "load   pandas / scikit-learn",
   "check  sandbox ............ ok",
-  "grow   pipeline ........... ready",
+  "build  pipeline ........... ready",
 ];
 
 export function BootLoader({ onDone }) {

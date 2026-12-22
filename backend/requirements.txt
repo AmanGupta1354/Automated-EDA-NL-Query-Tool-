@@ -9,3 +9,4 @@ python-dotenv
 httpx
 langchain-core
 langchain-ollama
+langchain-groq
