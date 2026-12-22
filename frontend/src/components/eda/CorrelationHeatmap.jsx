@@ -1,12 +1,9 @@
+// Positive = emerald, negative = tangerine, both fading into the dark base.
 function colorForCorrelation(value) {
-  if (value === null || value === undefined) return "#f3f4f6"; // undefined correlation
+  if (value === null || value === undefined) return "rgba(116, 228, 187, 0.05)";
   const clamped = Math.max(-1, Math.min(1, value));
-  if (clamped >= 0) {
-    const intensity = Math.round(clamped * 200);
-    return `rgb(${255 - intensity}, ${255 - intensity}, 255)`;
-  }
-  const intensity = Math.round(-clamped * 200);
-  return `rgb(255, ${255 - intensity}, ${255 - intensity})`;
+  const alpha = (0.08 + Math.abs(clamped) * 0.72).toFixed(2);
+  return clamped >= 0 ? `rgba(53, 199, 150, ${alpha})` : `rgba(242, 140, 40, ${alpha})`;
 }
 
 export default function CorrelationHeatmap({ correlationMatrix }) {
