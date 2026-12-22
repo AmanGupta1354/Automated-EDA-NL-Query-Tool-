@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { SectionTabs } from "../../workspace/SectionTabs";
 import CorrelationHeatmap from "./CorrelationHeatmap";
 import HistogramGrid from "./HistogramGrid";
 import MissingValueTable from "./MissingValueTable";
@@ -46,18 +48,29 @@ function CategoricalSummary({ categoricalSummary }) {
   );
 }
 
+function overviewTabs(eda) {
+  const missing = eda.missing_values.filter((m) => m.missing_count > 0).length;
+  const tabs = [{ id: "missing", label: "Missing values", badge: missing, warn: missing > 0 }];
+  if (eda.numeric_summary.length > 0)
+    tabs.push({ id: "numeric", label: "Distributions", badge: eda.numeric_summary.length });
+  if (eda.categorical_summary.length > 0)
+    tabs.push({ id: "categorical", label: "Categories", badge: eda.categorical_summary.length });
+  if (eda.correlation_matrix.columns.length >= 2) tabs.push({ id: "correlation", label: "Correlations" });
+  return tabs;
+}
+
 export default function EdaDashboard({ eda }) {
+  const tabs = overviewTabs(eda);
+  const [tab, setTab] = useState(tabs.length > 1 && tabs[0].badge === 0 ? tabs[1].id : tabs[0].id);
+  const current = tabs.some((t) => t.id === tab) ? tab : tabs[0].id;
+
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-gray-800">
-          Dataset overview
-        </h2>
+        <h2 className="text-lg font-semibold text-gray-800">Dataset overview</h2>
         <span
           className={`rounded-full px-3 py-1 text-xs font-medium ${
-            eda.is_cleaned
-              ? "bg-emerald-100 text-emerald-700"
-              : "bg-gray-100 text-gray-600"
+            eda.is_cleaned ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600"
           }`}
         >
           {eda.is_cleaned ? "Cleaned" : "Raw"}
@@ -66,39 +79,12 @@ export default function EdaDashboard({ eda }) {
 
       <SummaryStatCards eda={eda} />
 
-      <section>
-        <h3 className="mb-3 text-sm font-semibold text-gray-700">
-          Missing values
-        </h3>
-        <MissingValueTable missingValues={eda.missing_values} />
-      </section>
-
-      {eda.numeric_summary.length > 0 && (
-        <section>
-          <h3 className="mb-3 text-sm font-semibold text-gray-700">
-            Numeric distributions
-          </h3>
-          <HistogramGrid numericSummary={eda.numeric_summary} />
-        </section>
-      )}
-
-      {eda.categorical_summary.length > 0 && (
-        <section>
-          <h3 className="mb-3 text-sm font-semibold text-gray-700">
-            Categorical breakdown
-          </h3>
-          <CategoricalSummary categoricalSummary={eda.categorical_summary} />
-        </section>
-      )}
-
-      {eda.correlation_matrix.columns.length >= 2 && (
-        <section>
-          <h3 className="mb-3 text-sm font-semibold text-gray-700">
-            Correlation matrix
-          </h3>
-          <CorrelationHeatmap correlationMatrix={eda.correlation_matrix} />
-        </section>
-      )}
+      <SectionTabs tabs={tabs} active={current} onChange={setTab} footer={false}>
+        {current === "missing" && <MissingValueTable missingValues={eda.missing_values} />}
+        {current === "numeric" && <HistogramGrid numericSummary={eda.numeric_summary} />}
+        {current === "categorical" && <CategoricalSummary categoricalSummary={eda.categorical_summary} />}
+        {current === "correlation" && <CorrelationHeatmap correlationMatrix={eda.correlation_matrix} />}
+      </SectionTabs>
     </div>
   );
 }

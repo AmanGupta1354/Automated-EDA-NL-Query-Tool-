@@ -180,7 +180,7 @@ export default function QueryResult({ result, onAsk }) {
           <summary className="cursor-pointer select-none hover:text-gray-600">
             Show generated code
           </summary>
-          <pre className="mt-1 overflow-x-auto rounded bg-gray-900 p-2 text-gray-100">
+          <pre className="mt-1 overflow-x-auto rounded p-2 font-mono">
             {generatedCode}
           </pre>
         </details>

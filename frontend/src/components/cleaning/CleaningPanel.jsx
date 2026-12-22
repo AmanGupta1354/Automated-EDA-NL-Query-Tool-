@@ -48,7 +48,7 @@ export default function CleaningPanel({ datasetId, eda, onClean, onStartOver, lo
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-6">
+    <div className="flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-6 xl:h-full xl:min-h-0">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold text-gray-800">Clean missing data</h2>
@@ -60,12 +60,14 @@ export default function CleaningPanel({ datasetId, eda, onClean, onStartOver, lo
         <StartOverButton onConfirm={onStartOver} disabled={loading} />
       </div>
 
-      <SuggestionList
-        suggestions={suggestions}
-        selectedColumn={column}
-        onUse={useSuggestion}
-        disabled={loading}
-      />
+      <div className="-mr-2 pr-2 xl:min-h-0 xl:flex-1 xl:overflow-y-auto">
+        <SuggestionList
+          suggestions={suggestions}
+          selectedColumn={column}
+          onUse={useSuggestion}
+          disabled={loading}
+        />
+      </div>
 
       <MethodPicker
         eda={eda}

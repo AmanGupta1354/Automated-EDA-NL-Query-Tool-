@@ -293,9 +293,14 @@ def _to_frame(result: pd.Series | pd.DataFrame) -> pd.DataFrame:
         frame = result.to_frame(name=str(name))
     else:
         frame = result.copy()
-    # A named index (groupby keys, value_counts labels) is part of the
-    # answer; a bare row-position index (from nlargest, filters) is not.
-    if isinstance(frame.index, pd.MultiIndex) or frame.index.name is not None:
+    # A named index (groupby keys, value_counts labels) or a text index
+    # (df.mean() gives one value per column name) is part of the answer;
+    # a bare row-position index (from nlargest, filters) is not.
+    labelled = isinstance(frame.index, pd.MultiIndex) or frame.index.name is not None
+    if not labelled and not pd.api.types.is_integer_dtype(frame.index):
+        frame.index = frame.index.rename("label")
+        labelled = True
+    if labelled:
         frame = frame.reset_index()
     else:
         frame = frame.reset_index(drop=True)

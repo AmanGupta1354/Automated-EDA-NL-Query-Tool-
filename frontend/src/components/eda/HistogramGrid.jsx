@@ -29,7 +29,7 @@ export default function HistogramGrid({ numericSummary }) {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
       {withHistograms.map((col) => (
         <div
           key={col.column}
@@ -38,17 +38,17 @@ export default function HistogramGrid({ numericSummary }) {
           <h3 className="mb-2 text-sm font-semibold text-gray-700">
             {col.column}
           </h3>
-          <div className="h-48">
+          <div className="h-40">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={histogramToChartData(col.histogram)}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(116, 228, 187, 0.08)" />
                 <XAxis
                   dataKey="range"
-                  tick={{ fontSize: 9, fill: "#8DB9A8" }}
+                  tick={{ fontSize: 9, fill: "#A3CDBD" }}
                   stroke="rgba(116, 228, 187, 0.2)"
                   interval="preserveStartEnd"
                 />
-                <YAxis tick={{ fontSize: 10, fill: "#8DB9A8" }} stroke="rgba(116, 228, 187, 0.2)" allowDecimals={false} />
+                <YAxis tick={{ fontSize: 10, fill: "#A3CDBD" }} stroke="rgba(116, 228, 187, 0.2)" allowDecimals={false} />
                 <Tooltip
                   cursor={{ fill: "rgba(53, 199, 150, 0.08)" }}
                   contentStyle={{ background: "#061911", border: "1px solid rgba(116,228,187,0.28)", borderRadius: 8, color: "#E7F7F1" }}
