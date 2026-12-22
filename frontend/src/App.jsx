@@ -113,6 +113,7 @@ export default function App() {
             </div>
             <div id="clean" className="scroll-mt-14">
               <CleaningPanel
+                datasetId={session.datasetId}
                 eda={session.eda}
                 onClean={session.clean}
                 onStartOver={session.startOver}

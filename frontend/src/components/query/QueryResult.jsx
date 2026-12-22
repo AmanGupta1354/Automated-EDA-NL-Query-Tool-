@@ -68,7 +68,71 @@ function TextAnswer({ answer }) {
   return <p className="text-sm text-gray-800">{answer}</p>;
 }
 
-export default function QueryResult({ result }) {
+function renderBold(text) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") ? (
+      <strong key={i} className="font-semibold text-gray-900">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      part
+    )
+  );
+}
+
+function ConceptAnswer({ answer, related, onAsk }) {
+  const paragraphs = answer.split(/\n{2,}/).filter(Boolean);
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm leading-relaxed text-gray-800">
+      {paragraphs.map((para, i) => (
+        <p
+          key={i}
+          className={`whitespace-pre-line ${para.startsWith("In your data:") ? "rounded bg-sky-50 px-2 py-1 text-sky-900" : ""}`}
+        >
+          {renderBold(para)}
+        </p>
+      ))}
+      {related.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <span className="text-xs text-gray-500">Related:</span>
+          {related.map((topic) => (
+            <button
+              key={topic}
+              type="button"
+              onClick={() => onAsk?.(`What is ${topic}?`)}
+              className="rounded-full border border-gray-200 px-2 py-0.5 text-xs text-gray-600 hover:bg-gray-50"
+            >
+              {topic}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdviceAnswer({ answer, table, route }) {
+  const link = route === "cleaning_advice" ? ["#clean", "Open the Clean panel"] : ["#guide", "Open the ML Guide"];
+  return (
+    <>
+      <div className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-gray-800">
+        {answer}{" "}
+        <a href={link[0]} className="font-medium text-sky-700 underline">
+          {link[1]}
+        </a>
+      </div>
+      {table && <TableAnswer table={table} />}
+    </>
+  );
+}
+
+function OffTopicAnswer({ answer }) {
+  return (
+    <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-600">{answer}</div>
+  );
+}
+
+export default function QueryResult({ result, onAsk }) {
   const {
     result_type: resultType,
     answer,
@@ -78,6 +142,8 @@ export default function QueryResult({ result }) {
     columns_used: columnsUsed = [],
     attempts,
     duration_ms: durationMs,
+    related = [],
+    route,
   } = result;
 
   return (
@@ -88,6 +154,9 @@ export default function QueryResult({ result }) {
       {resultType === "table" && table && <TableAnswer table={table} />}
       {resultType === "text" && <TextAnswer answer={answer} />}
       {resultType === "unanswerable" && <UnanswerableAnswer answer={answer} />}
+      {resultType === "concept" && <ConceptAnswer answer={answer} related={related} onAsk={onAsk} />}
+      {resultType === "advice" && <AdviceAnswer answer={answer} table={table} route={route} />}
+      {resultType === "off_topic" && <OffTopicAnswer answer={answer} />}
       {resultType === "guide" && (
         <>
           <div className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-gray-800">

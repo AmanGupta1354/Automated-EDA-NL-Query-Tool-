@@ -1,11 +1,26 @@
 import { useState } from "react";
 import QueryResult from "./QueryResult";
 
-const EXAMPLE_QUESTIONS = [
-  "How many rows have at least one missing value?",
-  "Which column has the most missing values?",
-  "What is the mean of each numeric column?",
-  "Which model should I use for this dataset?",
+const EXAMPLE_GROUPS = [
+  {
+    label: "Your data",
+    questions: [
+      "How many rows have at least one missing value?",
+      "What is the mean of each numeric column?",
+    ],
+  },
+  {
+    label: "What to do",
+    questions: [
+      "Which model should I use for this dataset?",
+      "How should I fill the missing values?",
+      "Which encoder and scaler should I use?",
+    ],
+  },
+  {
+    label: "Learn",
+    questions: ["What is the median?", "What is overfitting?", "One-hot vs label encoding?"],
+  },
 ];
 
 export default function NlQueryChat({ onQuery, modelLoaded, onAnswered }) {
@@ -39,11 +54,11 @@ export default function NlQueryChat({ onQuery, modelLoaded, onAnswered }) {
   return (
     <div className="flex flex-col rounded-xl border border-gray-200 bg-white">
       <div className="border-b border-gray-200 px-6 py-4">
-        <h2 className="text-lg font-semibold text-gray-800">NL-Query</h2>
+        <h2 className="text-lg font-semibold text-gray-800">Ask</h2>
         <p className="text-xs text-gray-500">
-          Ask a question in plain English. A local model writes pandas code,
-          the code runs against the current (cleaned) dataset, and you see
-          both the answer and the code.
+          Ask about your data (a local model writes pandas code and runs it on the current,
+          cleaned dataset), what to do with it (model, cleaning, encoding), or any ML or
+          statistics concept. Questions on other subjects are declined.
         </p>
       </div>
 
@@ -51,19 +66,22 @@ export default function NlQueryChat({ onQuery, modelLoaded, onAnswered }) {
         {messages.length === 0 && (
           <div className="flex flex-col gap-2">
             <p className="text-sm text-gray-400">Try one of these:</p>
-            <div className="flex flex-wrap gap-2">
-              {EXAMPLE_QUESTIONS.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => ask(q)}
-                  disabled={asking}
-                  className="rounded-full border border-gray-200 px-3 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-50"
-                >
-                  {q}
-                </button>
-              ))}
-            </div>
+            {EXAMPLE_GROUPS.map((group) => (
+              <div key={group.label} className="flex flex-wrap items-center gap-2">
+                <span className="w-24 shrink-0 text-xs font-medium text-gray-500">{group.label}</span>
+                {group.questions.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => ask(q)}
+                    disabled={asking}
+                    className="rounded-full border border-gray-200 px-3 py-1 text-xs text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            ))}
           </div>
         )}
         {messages.map((m, i) => (
@@ -76,7 +94,7 @@ export default function NlQueryChat({ onQuery, modelLoaded, onAnswered }) {
                 {m.error}
               </div>
             ) : (
-              <QueryResult result={m.result} />
+              <QueryResult result={m.result} onAsk={ask} />
             )}
           </div>
         ))}
@@ -94,9 +112,9 @@ export default function NlQueryChat({ onQuery, modelLoaded, onAnswered }) {
           type="text"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask a question about this dataset…"
+          placeholder="Ask about your data or an ML concept…"
           disabled={asking}
-          aria-label="Question about the dataset"
+          aria-label="Question about the dataset or machine learning"
           className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:opacity-50"
         />
         <button

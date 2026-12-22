@@ -29,8 +29,8 @@ except ImportError:  # pragma: no cover
     KNNImputer = None
 
 
-NUMERIC_METHODS = {"mean", "median", "knn", "constant", "drop_rows"}
-CATEGORICAL_METHODS = {"mode", "constant", "drop_rows"}
+NUMERIC_METHODS = {"mean", "median", "knn", "constant", "drop_rows", "zeros_to_nan", "drop_column"}
+CATEGORICAL_METHODS = {"mode", "constant", "drop_rows", "drop_column"}
 ALL_METHODS = NUMERIC_METHODS | CATEGORICAL_METHODS
 
 
@@ -136,6 +136,13 @@ def _apply_numeric(
     elif method == "drop_rows":
         df = df.loc[~missing_mask].reset_index(drop=True)
 
+    elif method == "zeros_to_nan":
+        # 0 used as a "no reading" placeholder (Glucose = 0): mark it as
+        # missing so it can be imputed instead of being treated as real.
+        zero_mask = df[column] == 0
+        affected_rows = int(zero_mask.sum())
+        df[column] = df[column].mask(zero_mask)
+
     return CleaningResult(df=df, affected_rows=affected_rows)
 
 
@@ -179,6 +186,8 @@ def apply_cleaning_method(
     _validate(df, column, method, value)
 
     working = df.copy()
+    if method == "drop_column":
+        return CleaningResult(df=working.drop(columns=[column]), affected_rows=len(working))
     is_numeric = _is_numeric_column(working, column)
 
     if is_numeric:

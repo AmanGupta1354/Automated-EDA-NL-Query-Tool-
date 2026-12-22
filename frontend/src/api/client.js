@@ -66,6 +66,12 @@ export async function applyCleaning(datasetId, column, method, value) {
   return handleResponse(response);
 }
 
+/** Suggested cleaning method (with the reason) for each column that needs one. */
+export async function getCleaningSuggestions(datasetId) {
+  const response = await fetch(`${BASE_URL}/clean/suggest/${datasetId}`);
+  return handleResponse(response);
+}
+
 export async function resetDataset(datasetId) {
   const response = await fetch(`${BASE_URL}/reset/${datasetId}`, {
     method: "POST",
