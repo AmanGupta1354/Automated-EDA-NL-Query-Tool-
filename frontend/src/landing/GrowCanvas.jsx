@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 /**
  * GrowCanvas — drawn behind the pipeline board.
  *  - smoke: when a run starts, a soft puff billows up from the start node;
- *  - neural growth: neurons sprout around each pipeline segment as the run
+ *  - neural build-up: neurons appear around each pipeline segment as the run
  *    reaches it, wire themselves to their neighbours, and pulses travel
  *    along the new connections.
  * Node positions come in as fractions of the board (0..1).

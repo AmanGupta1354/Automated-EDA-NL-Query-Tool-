@@ -85,19 +85,19 @@ def _explain_messages(report: dict[str, Any]) -> list:
     return [HumanMessage(content=prompt)]
 
 
-def explain_report(report: dict[str, Any], llm=None) -> str:
-    llm = llm or build_chat_model(json_mode=False, temperature=0.2)
+def explain_report(report: dict[str, Any], llm=None, engine: str = "cloud") -> str:
+    llm = llm or build_chat_model(engine, json_mode=False, temperature=0.2)
     try:
         reply = llm.invoke(_explain_messages(report))
     except (ConnectionError, OSError) as exc:
-        raise LLMUnavailableError("Could not reach Ollama. Make sure the Ollama app is running.") from exc
+        raise LLMUnavailableError("Could not reach the local model. Make sure the Ollama app is running.") from exc
     return (reply.content if hasattr(reply, "content") else str(reply)).strip()
 
 
-def stream_explanation(report: dict[str, Any], llm=None) -> Iterator[str]:
+def stream_explanation(report: dict[str, Any], llm=None, engine: str = "cloud") -> Iterator[str]:
     """Yield the explanation as it is generated. A local model takes a
     minute or more for ~300 words; streaming lets the reader start at once."""
-    llm = llm or build_chat_model(json_mode=False, temperature=0.2)
+    llm = llm or build_chat_model(engine, json_mode=False, temperature=0.2)
     for chunk in llm.stream(_explain_messages(report)):
         text = chunk.content if hasattr(chunk, "content") else str(chunk)
         if text:

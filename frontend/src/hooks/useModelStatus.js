@@ -1,21 +1,19 @@
 /**
- * hooks/useModelStatus.js — Status of the local Ollama model, and a
- * warm-up action that loads it before the first NL-Query question.
+ * hooks/useModelStatus.js — Whether the backend is up, whether a cloud key
+ * is configured, and whether the local fallback model is loaded.
  *
- * Polls the backend so the UI notices when Ollama unloads the model
- * after its keep-alive window, or when the Ollama app is started.
+ * Read-only: this never loads the local model. That happens only through
+ * useEngine, after the user agrees to switch.
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { getLlmStatus, warmupLlm } from "../api/client";
+import { getLlmStatus } from "../api/client";
 
 const POLL_INTERVAL_MS = 30_000;
 
 export function useModelStatus() {
   const [status, setStatus] = useState(null);
   const [backendDown, setBackendDown] = useState(false);
-  const [warming, setWarming] = useState(false);
-  const [warmupError, setWarmupError] = useState(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -36,18 +34,5 @@ export function useModelStatus() {
     };
   }, [refresh]);
 
-  const warmup = useCallback(async () => {
-    setWarming(true);
-    setWarmupError(null);
-    try {
-      setStatus(await warmupLlm());
-    } catch (err) {
-      setWarmupError(err.message);
-      refresh();
-    } finally {
-      setWarming(false);
-    }
-  }, [refresh]);
-
-  return { status, backendDown, warming, warmupError, warmup, refresh };
+  return { status, backendDown, refresh, setStatus };
 }

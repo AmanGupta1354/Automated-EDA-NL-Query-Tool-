@@ -1,15 +1,9 @@
 import { motion, useScroll, useTransform } from "motion/react";
 import { useRef } from "react";
 import { Link } from "react-router-dom";
-import AsciiShape from "../fx/AsciiShape";
-import { GlitchText, TextEffect, TextShimmer } from "../fx/text";
+import { GlitchText, TextEffect } from "../fx/text";
 import ThreadField from "../fx/ThreadField";
-
-const STREAM = [
-  ["08:41:02", "diabetes.csv", "ROC-AUC 0.76"],
-  ["08:39:57", "housing.xlsx", "MAE 21.4k"],
-  ["08:31:14", "churn.csv", "F1 0.62"],
-];
+import { PipelineFlow } from "./PipelineFlow";
 
 export function Hero() {
   const ref = useRef(null);
@@ -38,7 +32,7 @@ export function Hero() {
             className="glass inline-flex w-fit items-center gap-2 rounded-md px-3 py-1.5 font-mono text-xs text-grove-200"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-grove-300 shadow-[0_0_8px_#74E4BB]" />
-            runs on your machine / local llama3.1
+            fast cloud model / local fallback on request
           </motion.p>
 
           <h1 className="text-[clamp(3rem,7vw,6rem)] font-medium leading-[0.95] tracking-tight text-white">
@@ -68,35 +62,16 @@ export function Hero() {
               <span className="text-tangerine-500">&#9654;</span> Watch a run, 40 seconds
             </a>
           </div>
-          <p className="font-mono text-xs text-grove-400">no cloud upload / no API key / works offline</p>
+          <p className="font-mono text-xs text-grove-400">your file stays on the server / the model sees questions and column names / local backup</p>
         </motion.div>
 
         <motion.div style={{ y: yCard }} className="relative hidden lg:block">
           <div className="glass relative overflow-hidden rounded-2xl p-5">
-            <div className="mb-3 flex items-center justify-between font-mono text-xs text-grove-300">
-              <span>pipeline / diabetes.csv</span>
-              <span className="text-grove-500">7 steps / 4 models</span>
+            <div className="mb-1 flex items-center justify-between font-mono text-xs text-grove-300">
+              <span>one run, start to finish</span>
+              <span className="text-grove-500">read / clean / prep / train / pick</span>
             </div>
-            <div className="flex justify-center">
-              <AsciiShape cols={58} rows={26} className="text-[11px]" />
-            </div>
-            <div className="mt-2 border-t border-[var(--hairline)] pt-3 font-mono text-xs">
-              <p className="mb-2 text-grove-500">last runs</p>
-              {STREAM.map(([t, file, score], i) => (
-                <motion.div
-                  key={file}
-                  initial={{ opacity: 0, x: 12 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.6 + i * 0.15 }}
-                  className="flex items-center gap-3 py-1 text-grove-200"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-grove-400" />
-                  <span className="text-grove-500">{t}</span>
-                  <span className="flex-1">{file}</span>
-                  {i === 0 ? <TextShimmer>{score}</TextShimmer> : <span className="text-grove-300">{score}</span>}
-                </motion.div>
-              ))}
-            </div>
+            <PipelineFlow />
           </div>
         </motion.div>
       </motion.div>

@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 
 /**
- * Sprout — Grove's guide. A small bean-shaped robot with a leaf antenna and a
+ * Pixel — Grove's guide. A small rounded robot with a signal antenna and a
  * visor face. Poses:
  *   idle   gentle bob, arms down
  *   offer  right arm reaches forward (the held item sits in its hand)
@@ -51,18 +51,18 @@ export function Mascot({ pose = "idle", jump = 0, size = 160, className = "", ch
       }
       key={jump}
     >
-      <svg viewBox="0 0 180 207" width={size} height={size * 1.15} role="img" aria-label="Sprout, the Grove guide">
+      <svg viewBox="0 0 180 207" width={size} height={size * 1.15} role="img" aria-label="Pixel, the Grove guide">
         <defs>
-          <radialGradient id="sprout-body" cx="40%" cy="30%" r="75%">
+          <radialGradient id="pixel-body" cx="40%" cy="30%" r="75%">
             <stop offset="0%" stopColor="#1D9C76" />
             <stop offset="55%" stopColor="#0F5C45" />
             <stop offset="100%" stopColor="#082219" />
           </radialGradient>
-          <linearGradient id="sprout-visor" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id="pixel-visor" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#03100B" />
             <stop offset="100%" stopColor="#061911" />
           </linearGradient>
-          <filter id="sprout-glow" x="-50%" y="-50%" width="200%" height="200%">
+          <filter id="pixel-glow" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="2.4" result="b" />
             <feMerge>
               <feMergeNode in="b" />
@@ -74,16 +74,26 @@ export function Mascot({ pose = "idle", jump = 0, size = 160, className = "", ch
         {/* ground shadow */}
         <ellipse cx="80" cy="196" rx="38" ry="6" fill="#35C796" opacity="0.18" />
 
-        {/* leaf antenna */}
+        {/* antenna: a mast with a signal light and two pulsing signal arcs */}
         <motion.g
-          style={{ originX: "80px", originY: "40px" }}
-          animate={{ rotate: [-6, 6, -6] }}
+          style={{ originX: "80px", originY: "42px" }}
+          animate={{ rotate: [-3, 3, -3] }}
           transition={{ duration: 3.2, repeat: Infinity, ease: "easeInOut" }}
         >
-          <path d="M80 42 C80 32 81 24 84 16" stroke="#35C796" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <path d="M84 18 C92 4 108 2 116 6 C110 18 96 24 84 18 Z" fill="#35C796" />
-          <path d="M84 18 C94 12 104 9 114 7" stroke="#B6F4DB" strokeWidth="1.2" fill="none" opacity="0.7" />
-          <path d="M82 24 C72 14 60 14 54 18 C60 28 72 30 82 24 Z" fill="#1D9C76" />
+          <rect x="70" y="36" width="20" height="7" rx="3" fill="#14775A" />
+          <path d="M80 37 V16" stroke="#35C796" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="80" cy="13" r="6" fill="#082219" stroke="#74E4BB" strokeWidth="1.5" />
+          <motion.circle
+            cx="80" cy="13" r="3.2" fill="#F28C28"
+            animate={{ opacity: [1, 0.35, 1] }}
+            transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+          />
+          {[0, 0.5].map((delay) => (
+            <motion.g key={delay} animate={{ opacity: [0, 0.8, 0] }} transition={{ duration: 1.6, delay, repeat: Infinity, ease: "easeOut" }}>
+              <path d={`M${68 - delay * 10} ${5 - delay * 4} Q${62 - delay * 12} 13 ${68 - delay * 10} ${21 + delay * 4}`} stroke="#74E4BB" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+              <path d={`M${92 + delay * 10} ${5 - delay * 4} Q${98 + delay * 12} 13 ${92 + delay * 10} ${21 + delay * 4}`} stroke="#74E4BB" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+            </motion.g>
+          ))}
         </motion.g>
 
         {/* arms (behind body) */}
@@ -93,13 +103,13 @@ export function Mascot({ pose = "idle", jump = 0, size = 160, className = "", ch
 
         {/* body */}
         <path d="M80 40 C116 40 130 70 128 112 C126 152 108 178 80 178 C52 178 34 152 32 112 C30 70 44 40 80 40 Z"
-          fill="url(#sprout-body)" stroke="#74E4BB" strokeOpacity="0.55" strokeWidth="1.5" />
+          fill="url(#pixel-body)" stroke="#74E4BB" strokeOpacity="0.55" strokeWidth="1.5" />
         <path d="M58 58 C64 50 74 47 84 47" stroke="#B6F4DB" strokeOpacity="0.45" strokeWidth="3" strokeLinecap="round" fill="none" />
 
         {/* visor + face */}
-        <rect x="46" y="74" width="68" height="44" rx="20" fill="url(#sprout-visor)" stroke="#35C796" strokeOpacity="0.4" />
+        <rect x="46" y="74" width="68" height="44" rx="20" fill="url(#pixel-visor)" stroke="#35C796" strokeOpacity="0.4" />
         <motion.g
-          filter="url(#sprout-glow)"
+          filter="url(#pixel-glow)"
           animate={{ scaleY: [1, 1, 0.1, 1, 1] }}
           transition={{ duration: 4.2, repeat: Infinity, times: [0, 0.9, 0.93, 0.96, 1] }}
           style={{ originY: "96px" }}

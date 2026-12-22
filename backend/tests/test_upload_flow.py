@@ -78,7 +78,7 @@ def test_query_route_uses_current_working_df(client, csv_bytes, monkeypatch):
 
     seen = {}
 
-    def fake_answer(df, question):
+    def fake_answer(df, question, engine="cloud"):
         seen["rows"] = len(df)
         return QueryAnswer(answer="5", result_type="number", generated_code="result = len(df)", attempts=1)
 
@@ -87,7 +87,7 @@ def test_query_route_uses_current_working_df(client, csv_bytes, monkeypatch):
     response = client.post(f"/query/{dataset_id}", json={"question": "how many rows have age above 30?"})
     assert response.status_code == 200
     assert response.json()["answer"] == "5"
-    assert response.json()["engine"] == "llm"
+    assert response.json()["engine"] == "cloud"
     assert seen["rows"] == 5
 
 
@@ -113,9 +113,48 @@ def test_common_questions_skip_the_model_and_repeat_from_cache(client, csv_bytes
 
 
 def test_llm_status_and_warmup_routes(client, monkeypatch):
-    loaded = LLMStatus(ollama_running=True, model="llama3.1", model_installed=True, model_loaded=True)
+    loaded = LLMStatus(cloud_configured=True, ollama_running=True, model_installed=True, model_loaded=True)
     monkeypatch.setattr("app.routers.llm.get_status", lambda: loaded)
     monkeypatch.setattr("app.routers.llm.warmup_model", lambda: loaded)
 
     assert client.get("/llm/status").json()["model_loaded"] is True
     assert client.post("/llm/warmup").json()["model_loaded"] is True
+
+
+def test_cloud_failure_is_reported_so_the_ui_can_offer_local(client, csv_bytes, monkeypatch):
+    from app.core.llm import CloudLLMError
+
+    dataset_id = _upload(client, csv_bytes, "t.csv").json()["dataset_id"]
+
+    def failing(df, question, engine="cloud"):
+        raise CloudLLMError("The cloud API key was rejected.")
+
+    monkeypatch.setattr("app.routers.query.answer_question", failing)
+    response = client.post(f"/query/{dataset_id}", json={"question": "how many rows have age above 30?"})
+    assert response.status_code == 503
+    assert response.json() == {"error": "cloud_failed", "message": "The cloud API key was rejected."}
+
+
+def test_local_engine_is_used_only_when_asked(client, csv_bytes, monkeypatch):
+    dataset_id = _upload(client, csv_bytes, "t.csv").json()["dataset_id"]
+    seen = {}
+
+    def fake_answer(df, question, engine="cloud"):
+        seen["engine"] = engine
+        return QueryAnswer(answer="3", result_type="number", generated_code="result = 3", attempts=1)
+
+    monkeypatch.setattr("app.routers.query.answer_question", fake_answer)
+    body = {"question": "how many rows have age above 30?", "engine": "local"}
+    response = client.post(f"/query/{dataset_id}", json=body).json()
+    assert seen["engine"] == "local"
+    assert response["engine"] == "local"
+
+
+def test_missing_cloud_key_raises_cloud_error(monkeypatch):
+    import pytest
+
+    from app.core import llm
+
+    monkeypatch.setattr(llm, "CLOUD_API_KEY", "")
+    with pytest.raises(llm.CloudLLMError):
+        llm.build_chat_model("cloud")

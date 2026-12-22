@@ -25,7 +25,7 @@ const EXAMPLE_GROUPS = [
 
 const QUICK = EXAMPLE_GROUPS.flatMap((g) => g.questions);
 
-export default function NlQueryChat({ onQuery, modelLoaded, onAnswered }) {
+export default function NlQueryChat({ onQuery, engine, waitingForChoice, onAnswered }) {
   const [question, setQuestion] = useState("");
   const [messages, setMessages] = useState([]);
   const [asking, setAsking] = useState(false);
@@ -107,9 +107,11 @@ export default function NlQueryChat({ onQuery, modelLoaded, onAnswered }) {
         ))}
         {asking && (
           <p className="text-sm text-gray-400">
-            {modelLoaded
-              ? "Thinking…"
-              : "Loading the model for the first question — this can take up to a minute…"}
+            {waitingForChoice
+              ? "The cloud model failed. Pixel is asking you on the right…"
+              : engine === "local"
+                ? "Thinking… the local model is slower than the cloud one."
+                : "Thinking…"}
           </p>
         )}
       </div>

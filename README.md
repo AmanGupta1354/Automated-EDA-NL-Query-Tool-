@@ -4,7 +4,7 @@ Built for people starting out in machine learning who open a dataset and wonder 
 - an instant statistical profile;
 - an **ML Guide** that names the problem type, flags data traps, lays out the preparation steps and trains baseline models to show which one works on *your* data;
 - guided cleaning;
-- plain-English questions about the data. Questions are answered by a **local LLM (Ollama)** that writes pandas code, which is checked, run in a restricted runner and returned as a number or a table. No API key is needed, and your data never leaves your machine.
+- plain-English questions about the data. Common questions (counts, averages, group-bys, correlations, missing values) are answered instantly by rules, with no model call. Everything else goes to a **fast cloud model** (Groq API) that writes pandas code, which is checked, run in a restricted runner and returned as a number or a table. The data itself stays on the server: the model only sees the question, column names and a few sample values. If the cloud model fails, the app offers a **local model (Ollama)** and loads it only if you say yes.
 
 ---
 
@@ -18,7 +18,7 @@ Built for people starting out in machine learning who open a dataset and wonder 
   - **models to try**, each with a reason and a "watch out";
   - **real cross-validated baseline scores** for Logistic/Linear Regression, Random Forest and Gradient Boosting against a do-nothing dummy model, computed on your data;
   - **runnable scikit-learn starter code** reproducing the best baseline;
-  - **"Explain this in plain English"**: the local LLM rewrites the analysis for a beginner, streamed as it writes. It is given only the computed facts, so it can't invent numbers.
+  - **"Explain this in plain English"**: the model rewrites the analysis for a beginner, streamed as it writes. It is given only the computed facts, so it can't invent numbers.
   - **an encoder / scaler for every column**: StandardScaler, RobustScaler (outliers), log + scale (long tails), one-hot, ordinal (ordered categories like Low < Medium < High) or target encoding (many categories), each with the reason. The baselines and starter code use exactly this plan.
 - **Guided cleaning with suggestions** — each column with gaps (or zeros that mean "missing") gets a suggested method and why: mark zeros as missing, median for skewed data, mean for symmetric data, KNN when the column is related to others, "Unknown" for categories with many gaps, drop rows or drop the column. Every alternative says when it would be the better choice. Nothing changes until you confirm.
 - **A chat limited to your data and ML**. Each question is routed:
@@ -29,7 +29,7 @@ Built for people starting out in machine learning who open a dataset and wonder 
   | "which encoder / scaler for City?" | ML Guide encoding plan |
   | "how should I fill missing Insulin?", "mean or median for Age?" | clean advisor |
   | "what is the median?", "one-hot vs label encoding?" | built-in ML notes (about 50 topics, instant, with an "in your data" example) |
-  | other ML / statistics questions | the local model as a tutor |
+  | other ML / statistics questions | the model as a tutor |
   | anything else | politely declined |
 
   Most questions are routed by rules, at no LLM cost. Only questions the rules can't place cost one classifier call.
@@ -40,7 +40,7 @@ Built for people starting out in machine learning who open a dataset and wonder 
   - **Self-correction.** Unknown columns, invalid JSON and runtime errors are sent back to the model, which gets up to 3 attempts.
   - **Restricted execution.** A static AST check blocks imports, dunder access, `eval`/`open` and pandas file I/O. Code runs on a copy of the data, with a builtin whitelist and an enforced timeout.
   - **Transparent.** Every answer shows the generated code, the columns used, the time taken and the number of attempts.
-- **Start model button** — loads the local model before your first question, so the first answer doesn't pay the 20–60 s load time.
+- **Cloud first, local on request** — if the cloud model fails (no key, rate limit, no internet), Sprout asks whether to switch to the local model, shows a loader while it loads, and re-runs your question. Nothing local is loaded before you agree.
 - **Multi-sheet Excel**, **full reset** to the original upload, and **export** in the uploaded format.
 
 NL-Query is not semantic search: no embeddings or vector similarity are involved.
@@ -53,7 +53,7 @@ NL-Query is not semantic search: no embeddings or vector similarity are involved
 |------------|------------|
 | Frontend   | React 19 (JavaScript), Vite, Tailwind CSS v4, Recharts |
 | Backend    | FastAPI, Uvicorn, Pandas, scikit-learn (KNN imputation) |
-| LLM        | Ollama (`llama3.1` by default) via `langchain-ollama`, JSON-mode structured output |
+| LLM        | Cloud: Groq (`CLOUD_MODEL`, default `openai/gpt-oss-120b`) via `langchain-groq`. Fallback: Ollama via `langchain-ollama`. JSON-mode structured output for both |
 | Tests      | pytest, FastAPI TestClient, a fake LLM for deterministic agent tests |
 | File types | CSV, Excel (`.xlsx`), including multi-sheet files |
 
@@ -89,15 +89,18 @@ Code: [`nl_query_agent.py`](backend/app/core/nl_query_agent.py), [`code_safety.p
 
 - Python 3.10+
 - Node.js 20+
-- [Ollama](https://ollama.com) installed and running
+- A free [Groq](https://console.groq.com) API key
+- Optional, for the local fallback: [Ollama](https://ollama.com)
 
-### 1. Pull the model
+### 1. Add the API key
 
-```bash
-ollama pull llama3.1
+Create `backend/.env`:
+
+```env
+GROQ_API_KEY=gsk_...
 ```
 
-Any Ollama model works. Larger or code-tuned models (for example `qwen2.5-coder:7b`) write better pandas. Set `NL_QUERY_MODEL` to switch.
+(`grok_api_key` is also accepted.) For the optional local fallback, run `ollama pull llama3.1`; any Ollama model works, set `NL_QUERY_MODEL` to switch.
 
 ### 2. Backend
 
@@ -117,14 +120,16 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and click **Start model** in the header.
+Open http://localhost:5173.
 
 ### Configuration (optional)
 
 Create `backend/.env` to override the defaults:
 
 ```env
-NL_QUERY_MODEL=llama3.1
+CLOUD_MODEL=openai/gpt-oss-120b   # any chat model your Groq key can use
+CLOUD_REASONING_EFFORT=low        # empty for models without a reasoning setting
+NL_QUERY_MODEL=llama3.1           # local fallback
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_KEEP_ALIVE=30m        # how long the model stays loaded after the last question
 OLLAMA_NUM_CTX=8192          # context window used by both warm-up and queries
@@ -142,12 +147,12 @@ The agent tests use a fake LLM, so they run without Ollama (and in CI).
 
 ### Evaluation
 
-[`evals/run_eval.py`](backend/evals/run_eval.py) scores the engine against the real local model on 18 questions with known answers. The categories are table facts, aggregation, filtering, grouping, synonyms and refusals (questions about data the table does not have). It reports accuracy per category and latency, so you can compare models:
+[`evals/run_eval.py`](backend/evals/run_eval.py) scores the engine against a real model on 18 questions with known answers. The categories are table facts, aggregation, filtering, grouping, synonyms and refusals (questions about data the table does not have). It reports accuracy per category and latency, so you can compare models:
 
 ```bash
 cd backend
-python -m evals.run_eval
-python -m evals.run_eval --model qwen2.5-coder:7b
+python -m evals.run_eval                    # cloud model
+python -m evals.run_eval --engine local     # local fallback
 ```
 
 ---
@@ -167,10 +172,10 @@ python -m evals.run_eval --model qwen2.5-coder:7b
 | `POST` | `/guide/{dataset_id}` | ML Guide report for `{"target": "<column>"}` (or the suggested target); cached until the data changes |
 | `GET`  | `/clean/suggest/{dataset_id}` | Suggested cleaning method, reason and alternatives per column |
 | `POST` | `/guide/{dataset_id}/explain` | Plain-English explanation of the report, streamed as text |
-| `GET`  | `/llm/status` | Is Ollama running, is the model installed, is it loaded |
+| `GET`  | `/llm/status` | Is a cloud key set; is the local fallback running, installed, loaded |
 | `POST` | `/llm/warmup` | Load the model into memory |
 
-Errors use one shape: `{"error": "<code>", "message": "<text>"}`. If Ollama is not reachable, the response is a 503 with `llm_unavailable`.
+Errors use one shape: `{"error": "<code>", "message": "<text>"}`. A cloud model failure is a 503 with `cloud_failed` (the UI then offers the local model); a local model problem is a 503 with `llm_unavailable`.
 
 ---
 
@@ -197,10 +202,10 @@ Errors use one shape: `{"error": "<code>", "message": "<text>"}`. If Ollama is n
 │   │   │   ├── guide_explainer.py # plain-English explanation, "which model?" routing
 │   │   │   ├── nl_query_agent.py# NL-Query pipeline
 │   │   │   ├── code_safety.py   # AST checks + restricted runner
-│   │   │   └── llm.py           # Ollama client, status, warm-up
+│   │   │   └── llm.py           # cloud + local engines, status, warm-up
 │   │   └── routers/             # upload, eda, cleaning, guide, query, export, session, llm
 │   ├── tests/                   # pytest suite (fake LLM, no Ollama needed)
-│   ├── evals/run_eval.py        # accuracy eval against the real local model
+│   ├── evals/run_eval.py        # accuracy eval against a real model
 │   ├── requirements.txt
 │   └── requirements-dev.txt
 └── frontend/

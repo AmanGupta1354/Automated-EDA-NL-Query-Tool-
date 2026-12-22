@@ -7,41 +7,38 @@ import { SpeechBubble } from "../mascot/SpeechBubble";
 import { useWorkspace } from "./WorkspaceContext";
 
 /**
- * The first thing in the workspace: an animated drop zone, and Sprout
- * explaining the house rules for the current state:
- *   1. the local model must be awake before a file goes in,
- *   2. one .csv or .xlsx file at a time,
- *   3. results open as soon as the file is read.
- * If Ollama itself is missing, upload still works: the overview, ML Guide
- * and cleaning don't need the model, only the chat does.
+ * The first thing in the workspace: an animated drop zone, and Pixel
+ * explaining the house rules:
+ *   1. one .csv or .xlsx file at a time,
+ *   2. results open as soon as the file is read,
+ *   3. questions go to the cloud model; if it fails, Pixel offers the
+ *      local one and loads it only on a yes.
+ * Nothing waits for a model here: the overview, ML Guide and cleaning
+ * don't need one.
  */
 const ACCEPTED = [".csv", ".xlsx"];
 
 function stateOf(model, loading) {
-  const { status, backendDown, warming } = model;
+  const { status, backendDown } = model;
   if (loading) return "uploading";
   if (backendDown) return "backend-down";
   if (!status) return "checking";
-  if (!status.ollama_running || !status.model_installed) return "no-ollama";
-  if (warming) return "warming";
-  if (!status.model_loaded) return "sleeping";
+  if (!status.cloud_configured) return "no-key";
   return "ready";
 }
 
 const LINES = {
   "backend-down": "I can't reach the Grove backend. Start it (uvicorn on port 8000), then refresh this page.",
-  checking: "One second, checking whether the model is awake...",
-  "no-ollama": "Ollama isn't running, so I can't answer chat questions yet. You can still drop a file: the overview, ML Guide and cleaning work without it.",
-  sleeping: "Rule one: the model has to be awake before a file goes in. Press the button and I'll wait.",
-  warming: "Waking the model up. This takes about 15 seconds the first time.",
-  ready: "The model's awake. Now drop one CSV or Excel file, and I'll show you the results right away.",
+  checking: "One second, checking the connection...",
+  "no-key": "No cloud key is set, so when you ask a question I'll offer the local model instead. Drop a file to start.",
+  ready: "Drop one CSV or Excel file, and I'll show you the results right away.",
   uploading: "Reading your file...",
 };
 
 const RULES = [
-  ["Wake the model", "Questions are answered by a local model. Loading it first means no wait later."],
   ["Add one file", ".csv or .xlsx. One at a time; to switch, start a new dataset."],
-  ["See the results", "The overview opens as soon as the file is read. Then the ML Guide, cleaning and chat."],
+  ["See the results", "The overview opens as soon as the file is read. Then the ML Guide and cleaning."],
+  ["Ask anything", "A fast cloud model answers. If it ever fails, I'll offer the local one and load it only if you say yes."],
 ];
 
 export function UploadStage() {
@@ -50,8 +47,8 @@ export function UploadStage() {
   const [localError, setLocalError] = useState(null);
   const inputRef = useRef(null);
   const state = stateOf(model, session.loading);
-  const locked = ["sleeping", "warming", "checking", "backend-down"].includes(state);
-  const step = state === "ready" || state === "no-ollama" ? 1 : state === "uploading" ? 2 : 0;
+  const locked = ["checking", "backend-down"].includes(state);
+  const step = state === "uploading" ? 1 : 0;
 
   const handleFile = useCallback(
     (file) => {
@@ -71,7 +68,7 @@ export function UploadStage() {
       <div className="text-center">
         <p className="font-mono text-xs tracking-[0.3em] text-grove-400">NEW DATASET</p>
         <h1 className="mt-2 text-4xl font-medium text-grove-100">
-          Plant a <span className="font-serif italic text-grove-200">dataset</span>
+          Load a <span className="font-serif italic text-grove-200">dataset</span>
         </h1>
       </div>
 
@@ -80,7 +77,7 @@ export function UploadStage() {
         role="button"
         tabIndex={locked ? -1 : 0}
         aria-disabled={locked}
-        aria-label={locked ? "Upload locked until the model is ready" : "Upload a CSV or XLSX file"}
+        aria-label={locked ? "Upload unavailable until the backend is reachable" : "Upload a CSV or XLSX file"}
         onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && !locked && inputRef.current?.click()}
         onClick={() => !locked && inputRef.current?.click()}
         onDragOver={(e) => {
@@ -139,14 +136,14 @@ export function UploadStage() {
               {state === "uploading" ? (
                 <ScrambleText text="READING FILE" speed={45} />
               ) : locked ? (
-                "Locked until the model is awake"
+                "Waiting for the backend"
               ) : over ? (
-                "Release to plant it"
+                "Release to load it"
               ) : (
                 "Drop your CSV or XLSX here"
               )}
             </p>
-            <p className="text-sm text-grove-400">{locked ? "Rule one, see below." : "or click to browse. One file at a time."}</p>
+            <p className="text-sm text-grove-400">{locked ? "Pixel explains below." : "or click to browse. One file at a time."}</p>
           </div>
           <input
             ref={inputRef}
@@ -159,23 +156,12 @@ export function UploadStage() {
       </motion.div>
       {localError && <p className="-mt-6 text-sm text-tangerine-400">{localError}</p>}
 
-      {/* Sprout and the rules */}
+      {/* Pixel and the rules */}
       <div className="grid w-full max-w-4xl grid-cols-1 items-end gap-8 md:grid-cols-[auto_1fr]">
         <div className="flex items-end gap-2">
-          <Mascot pose={state === "sleeping" ? "point" : state === "ready" ? "cheer" : "idle"} size={120} />
+          <Mascot pose={state === "ready" ? "cheer" : "idle"} size={120} />
           <div className="mb-16 w-[280px]">
-            <SpeechBubble text={LINES[state]} tail="left">
-              {(state === "sleeping" || state === "warming") && (
-                <button
-                  type="button"
-                  onClick={model.warmup}
-                  disabled={model.warming}
-                  className="rounded-full bg-grove-700 px-4 py-1.5 text-sm font-semibold text-grove-100 hover:bg-grove-600 disabled:opacity-60"
-                >
-                  {model.warming ? "Starting..." : "Start the model"}
-                </button>
-              )}
-            </SpeechBubble>
+            <SpeechBubble text={LINES[state]} tail="left" />
           </div>
         </div>
 

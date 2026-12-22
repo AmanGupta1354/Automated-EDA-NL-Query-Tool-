@@ -108,11 +108,11 @@ export function useDatasetSession() {
   }, [datasetId]);
 
   const query = useCallback(
-    async (question) => {
+    async (question, engine) => {
       if (!datasetId) throw new Error("No active dataset.");
       // Query errors are handled by the chat panel itself (shown inline
       // as a failed message bubble), not the global error banner.
-      return queryDataset(datasetId, question);
+      return queryDataset(datasetId, question, engine);
     },
     [datasetId]
   );

@@ -37,7 +37,7 @@ export default function Landing() {
       <footer className="border-t border-[var(--hairline)] px-6 py-10">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 font-mono text-xs text-grove-500">
           <Wordmark small />
-          <span>FastAPI / pandas / scikit-learn / Ollama, running locally</span>
+          <span>FastAPI / pandas / scikit-learn / LangChain, cloud model with a local fallback</span>
         </div>
       </footer>
     </div>

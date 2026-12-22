@@ -25,7 +25,7 @@ export default function Explanation({ text, streaming }) {
       <p className="text-xs text-gray-400">
         {streaming
           ? "Writing…"
-          : "Written by the local model from the analysis above. The numbers come from the analysis, not from the model."}
+          : "Written by the model from the analysis above. The numbers come from the analysis, not from the model."}
       </p>
     </div>
   );

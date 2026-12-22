@@ -8,6 +8,8 @@ Sync routes, because baselines and the LLM explanation take seconds.
 
 from __future__ import annotations
 
+import itertools
+
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
@@ -32,10 +34,18 @@ def explain_guide(dataset_id: str, body: GuideRequest) -> StreamingResponse:
 
     # Check before streaming starts: once the 200 is sent, an error can
     # no longer become a proper {error, message} response.
-    status = get_status()
-    if not status.ollama_running:
-        raise LLMUnavailableError("Ollama is not running. Start the Ollama app and try again.")
-    if not status.model_installed:
-        raise LLMUnavailableError(f"Model '{status.model}' is not installed. Run: ollama pull {status.model}")
+    if body.engine == "local":
+        status = get_status()
+        if not status.ollama_running:
+            raise LLMUnavailableError("The local model runs through the Ollama app, which is not running.")
+        if not status.model_installed:
+            raise LLMUnavailableError("The local model is not installed yet. See the README for the one-line install.")
+        chunks = stream_explanation(report, engine="local")
+    else:
+        # Pull the first piece before answering, so a cloud failure (bad key,
+        # rate limit) still becomes a cloud_failed error the UI can act on.
+        chunks = stream_explanation(report, engine="cloud")
+        first = next(chunks, "")
+        chunks = itertools.chain([first], chunks)
 
-    return StreamingResponse(stream_explanation(report), media_type="text/plain; charset=utf-8")
+    return StreamingResponse(chunks, media_type="text/plain; charset=utf-8")
