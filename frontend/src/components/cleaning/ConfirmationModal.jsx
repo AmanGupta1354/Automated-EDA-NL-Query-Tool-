@@ -1,4 +1,12 @@
 function describeEffect({ column, method, value, missingCount }) {
+  if (method === "zeros_to_nan") {
+    return `This will mark ${missingCount} zero${
+      missingCount === 1 ? "" : "s"
+    } in '${column}' as missing, so they can be filled in the next step.`;
+  }
+  if (method === "drop_column") {
+    return `This will remove the column '${column}' from the dataset.`;
+  }
   if (method === "drop_rows") {
     return `This will remove ${missingCount} row${
       missingCount === 1 ? "" : "s"

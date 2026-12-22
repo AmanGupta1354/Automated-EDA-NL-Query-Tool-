@@ -19,7 +19,20 @@ Built for people starting out in machine learning who open a dataset and wonder 
   - **real cross-validated baseline scores** for Logistic/Linear Regression, Random Forest and Gradient Boosting against a do-nothing dummy model, computed on your data;
   - **runnable scikit-learn starter code** reproducing the best baseline;
   - **"Explain this in plain English"**: the local LLM rewrites the analysis for a beginner, streamed as it writes. It is given only the computed facts, so it can't invent numbers.
-- **"Which model should I use?" in the chat** is recognised as a modelling question and answered from the ML Guide, not refused.
+  - **an encoder / scaler for every column**: StandardScaler, RobustScaler (outliers), log + scale (long tails), one-hot, ordinal (ordered categories like Low < Medium < High) or target encoding (many categories), each with the reason. The baselines and starter code use exactly this plan.
+- **Guided cleaning with suggestions** — each column with gaps (or zeros that mean "missing") gets a suggested method and why: mark zeros as missing, median for skewed data, mean for symmetric data, KNN when the column is related to others, "Unknown" for categories with many gaps, drop rows or drop the column. Every alternative says when it would be the better choice. Nothing changes until you confirm.
+- **A chat limited to your data and ML**. Each question is routed:
+  | Question | Answered by |
+  |---|---|
+  | "average Glucose by Outcome" | NL-Query engine (pandas code, run safely) |
+  | "which model should I use?" | ML Guide baselines |
+  | "which encoder / scaler for City?" | ML Guide encoding plan |
+  | "how should I fill missing Insulin?", "mean or median for Age?" | clean advisor |
+  | "what is the median?", "one-hot vs label encoding?" | built-in ML notes (about 50 topics, instant, with an "in your data" example) |
+  | other ML / statistics questions | the local model as a tutor |
+  | anything else | politely declined |
+
+  Most questions are routed by rules, at no LLM cost. Only questions the rules can't place cost one classifier call.
 - **Guided cleaning** — per-column mean, median, KNN, mode, constant fill or row drop. Nothing is cleaned automatically; every action is confirmed first.
 - **NL-Query** — plain-English questions answered by generated pandas code:
   - **Grounded answers.** The answer is the return value of the executed code, never the model's prose. Grouped results come back as real tables.
@@ -152,6 +165,7 @@ python -m evals.run_eval --model qwen2.5-coder:7b
 | `GET`  | `/export/{dataset_id}` | Download the current data in the uploaded format |
 | `DELETE` | `/dataset/{dataset_id}` | Clear the session |
 | `POST` | `/guide/{dataset_id}` | ML Guide report for `{"target": "<column>"}` (or the suggested target); cached until the data changes |
+| `GET`  | `/clean/suggest/{dataset_id}` | Suggested cleaning method, reason and alternatives per column |
 | `POST` | `/guide/{dataset_id}/explain` | Plain-English explanation of the report, streamed as text |
 | `GET`  | `/llm/status` | Is Ollama running, is the model installed, is it loaded |
 | `POST` | `/llm/warmup` | Load the model into memory |
@@ -176,6 +190,10 @@ Errors use one shape: `{"error": "<code>", "message": "<text>"}`. If Ollama is n
 │   │   │   ├── cleaning.py      # guided cleaning methods
 │   │   │   ├── file_io.py       # CSV/XLSX read and export
 │   │   │   ├── ml_guide.py      # problem type, data checks, baselines, starter code
+│   │   │   ├── feature_plan.py  # encoder / scaler per column
+│   │   │   ├── clean_advisor.py # suggested cleaning method per column
+│   │   │   ├── chat_router.py   # routes chat questions, keeps them on topic
+│   │   │   ├── ml_knowledge.py  # built-in notes on ML / statistics concepts
 │   │   │   ├── guide_explainer.py # plain-English explanation, "which model?" routing
 │   │   │   ├── nl_query_agent.py# NL-Query pipeline
 │   │   │   ├── code_safety.py   # AST checks + restricted runner

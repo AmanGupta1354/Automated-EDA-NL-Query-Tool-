@@ -11,6 +11,7 @@ from typing import Literal
 
 import pandas as pd
 
+from app.core.clean_advisor import suggest_cleaning
 from app.core.cleaning import CleaningError, apply_cleaning_method
 from app.core.eda import profile_dataframe
 from app.core.file_io import ParsedUpload
@@ -170,6 +171,11 @@ class SessionStore:
             },
             "eda": report,
         }
+
+    def suggest_cleaning(self, dataset_id: str) -> dict:
+        session = self.get_session(dataset_id)
+        self._require_ready(session)
+        return {"dataset_id": dataset_id, "suggestions": suggest_cleaning(session.working_df)}
 
     def reset(self, dataset_id: str) -> dict:
         session = self.get_session(dataset_id)

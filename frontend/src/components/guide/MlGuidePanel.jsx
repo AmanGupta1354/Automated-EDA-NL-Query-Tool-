@@ -1,4 +1,5 @@
 import BaselineTable from "./BaselineTable";
+import EncodingTable from "./EncodingTable";
 import Explanation from "./Explanation";
 import FindingsList from "./FindingsList";
 import ProblemSummary from "./ProblemSummary";
@@ -76,7 +77,14 @@ export default function MlGuidePanel({ guide, columns, modelReady }) {
             </ol>
           </Section>
 
-          <Section title="3. Models to try">
+          <Section
+            title="3. Encode and scale the features"
+            hint="Models need numbers on comparable scales. The right encoder or scaler for each column, and why."
+          >
+            <EncodingTable encoding={report.encoding} />
+          </Section>
+
+          <Section title="4. Models to try">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {report.models.map((m) => (
                 <div key={m.name} className="rounded-lg border border-gray-200 p-3 text-sm">
@@ -88,7 +96,7 @@ export default function MlGuidePanel({ guide, columns, modelReady }) {
             </div>
           </Section>
 
-          <Section title="4. How they actually score on your data">
+          <Section title="5. How they actually score on your data">
             <BaselineTable baselines={report.baselines} />
           </Section>
 

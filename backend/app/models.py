@@ -42,7 +42,7 @@ class SelectSheetResponse(BaseModel):
     eda: dict[str, Any]
 
 
-CleaningMethod = Literal["mean", "median", "knn", "mode", "constant", "drop_rows"]
+CleaningMethod = Literal["mean", "median", "knn", "mode", "constant", "drop_rows", "zeros_to_nan", "drop_column"]
 
 
 class CleanApplyRequest(BaseModel):
@@ -84,11 +84,13 @@ class QueryResponse(BaseModel):
     dataset_id: str
     question: str
     answer: str
-    result_type: Literal["text", "number", "table", "unanswerable", "guide"]
+    result_type: Literal["text", "number", "table", "unanswerable", "guide", "advice", "concept", "off_topic"]
+    route: str = "data"
     generated_code: str | None = None
     explanation: str | None = None
     table: QueryTable | None = None
     columns_used: list[str] = Field(default_factory=list)
+    related: list[str] = Field(default_factory=list)
     attempts: int
     duration_ms: int
 

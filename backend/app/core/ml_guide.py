@@ -29,7 +29,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from sklearn.compose import ColumnTransformer
 from sklearn.dummy import DummyClassifier, DummyRegressor
 from sklearn.ensemble import (
     HistGradientBoostingClassifier,
@@ -37,13 +36,20 @@ from sklearn.ensemble import (
     RandomForestClassifier,
     RandomForestRegressor,
 )
-from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.model_selection import KFold, StratifiedKFold, cross_validate
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import LabelEncoder, OneHotEncoder, StandardScaler
+from sklearn.preprocessing import LabelEncoder
 
 from app.core.eda import _classify_columns
+from app.core.feature_plan import (
+    TREE_MODEL_NOTE,
+    Transform,
+    build_preprocessor,
+    categorical_transform,
+    numeric_transform,
+    preprocessor_code,
+)
 
 # ---- thresholds -------------------------------------------------------------
 
@@ -57,7 +63,6 @@ MAX_CLASSES = 50
 ID_UNIQUE_RATIO = 0.95
 HIGH_CARDINALITY_UNIQUE = 50
 HIGH_CARDINALITY_RATIO = 0.5
-ONE_HOT_MAX_CATEGORIES = 20
 HIGH_MISSING_PCT = 40.0
 IMBALANCE_MEDIUM = 0.25
 IMBALANCE_HIGH = 0.05
@@ -99,6 +104,7 @@ class ColumnPlan:
     role: str  # "numeric" | "categorical" | "drop"
     reason: str
     encoding: str | None = None
+    encoding_why: str | None = None
 
 
 @dataclass
@@ -114,6 +120,7 @@ class GuideState:
     target: str
     findings: list[Finding] = field(default_factory=list)
     columns: list[ColumnPlan] = field(default_factory=list)
+    transforms: dict[str, Transform] = field(default_factory=dict)
 
 
 # ---- target and problem type ------------------------------------------------
@@ -233,9 +240,9 @@ def _plan_columns(state: GuideState, problem: dict) -> None:
                     "the model would look great in testing and fail in real use. If it's a genuine predictor, keep it.",
                     name,
                 ))
-                state.columns.append(ColumnPlan(name, "numeric", f"Numeric feature (r = {corr:.2f} with the target; check for leakage).", "impute median + scale"))
+                state.columns.append(ColumnPlan(name, "numeric", f"Numeric feature (r = {corr:.2f} with the target; check for leakage)."))
                 continue
-            state.columns.append(ColumnPlan(name, "numeric", "Numeric feature.", "impute median + scale"))
+            state.columns.append(ColumnPlan(name, "numeric", "Numeric feature."))
             continue
 
         n_unique = s.nunique(dropna=True)
@@ -245,8 +252,43 @@ def _plan_columns(state: GuideState, problem: dict) -> None:
                 f"Free text or high-cardinality category ({n_unique} distinct values). Not used in the baseline; needs text features or target encoding.",
             ))
             continue
-        encoding = "one-hot" if n_unique <= ONE_HOT_MAX_CATEGORIES else f"one-hot (top {ONE_HOT_MAX_CATEGORIES}, rest grouped)"
-        state.columns.append(ColumnPlan(name, "categorical", f"Category with {n_unique} values.", encoding))
+        state.columns.append(ColumnPlan(name, "categorical", f"Category with {n_unique} values."))
+
+
+def _zero_columns(state: GuideState) -> list[str]:
+    return [f.column for f in state.findings if f.title == "Zeros that probably mean 'missing'"]
+
+
+def _plan_transforms(state: GuideState) -> None:
+    """Choose the encoder / scaler for each feature. Runs after the checks,
+    so placeholder zeros are treated as missing, not as real values."""
+    df = state.df
+    zero_cols = _zero_columns(state)
+    if zero_cols:
+        df = df.copy()
+        df[zero_cols] = df[zero_cols].replace(0, np.nan)
+    for plan in state.columns:
+        if plan.role == "numeric":
+            t = numeric_transform(df[plan.column])
+        elif plan.role == "categorical":
+            t = categorical_transform(df[plan.column])
+        else:
+            continue
+        state.transforms[plan.column] = t
+        plan.encoding, plan.encoding_why = t.label, t.why
+
+
+def _transform_plans(state: GuideState) -> list[tuple[str, Transform]]:
+    return [(c, state.transforms[c]) for c in _features(state, "numeric") + _features(state, "categorical")]
+
+
+def _encoding_report(state: GuideState) -> dict[str, Any]:
+    rows = [
+        {"column": c, "kind": "numeric" if c in _features(state, "numeric") else "categorical",
+         "transform": t.label, "group": t.group, "why": t.why}
+        for c, t in _transform_plans(state)
+    ]
+    return {"columns": rows, "note": TREE_MODEL_NOTE}
 
 
 def _features(state: GuideState, role: str) -> list[str]:
@@ -448,7 +490,7 @@ def _preprocessing_steps(state: GuideState, problem: dict) -> list[str]:
         steps.append(f"Drop rows where '{state.target}' is missing.")
     if "Duplicate rows" in titles:
         steps.append("Remove duplicate rows.")
-    zero_cols = [f.column for f in state.findings if f.title == "Zeros that probably mean 'missing'"]
+    zero_cols = _zero_columns(state)
     if zero_cols:
         steps.append(f"Replace 0 with NaN in {', '.join(zero_cols)}.")
     if dropped:
@@ -457,9 +499,11 @@ def _preprocessing_steps(state: GuideState, problem: dict) -> list[str]:
                  + (", stratified by the target" if problem["type"] != "regression" else "")
                  + ", so the test set stays unseen.")
     if _features(state, "numeric"):
-        steps.append("Numeric features: impute missing values with the median, then scale (StandardScaler).")
+        steps.append("Numeric features: impute missing values with the median, then scale each one as the "
+                     "'Encoding & scaling' table says (StandardScaler, RobustScaler for outliers, log first for long tails).")
     if _features(state, "categorical"):
-        steps.append("Categorical features: impute with the most frequent value, then one-hot encode.")
+        steps.append("Categorical features: impute with the most frequent value, then encode as the table says "
+                     "(one-hot for unordered, ordinal for ordered, target encoding for many values).")
     steps.append("Put these steps and the model in one sklearn Pipeline, so cross-validation and future predictions apply them the same way.")
     return steps
 
@@ -467,24 +511,9 @@ def _preprocessing_steps(state: GuideState, problem: dict) -> list[str]:
 # ---- baselines -------------------------------------------------------------------
 
 
-def _preprocessor(numeric: list[str], categorical: list[str]) -> ColumnTransformer:
-    transformers = []
-    if numeric:
-        transformers.append(("num", Pipeline([
-            ("impute", SimpleImputer(strategy="median")),
-            ("scale", StandardScaler()),
-        ]), numeric))
-    if categorical:
-        transformers.append(("cat", Pipeline([
-            ("impute", SimpleImputer(strategy="most_frequent")),
-            ("onehot", OneHotEncoder(handle_unknown="infrequent_if_exist", max_categories=ONE_HOT_MAX_CATEGORIES)),
-        ]), categorical))
-    return ColumnTransformer(transformers)
-
-
 def _prepared_frame(state: GuideState) -> tuple[pd.DataFrame, pd.Series]:
     df = state.df.dropna(subset=[state.target]).drop_duplicates()
-    zero_cols = [f.column for f in state.findings if f.title == "Zeros that probably mean 'missing'"]
+    zero_cols = _zero_columns(state)
     if zero_cols:
         df = df.copy()
         df[zero_cols] = df[zero_cols].replace(0, np.nan)
@@ -537,7 +566,7 @@ def run_baselines(state: GuideState, problem: dict) -> dict[str, Any]:
 
     results = []
     for name, model in candidates:
-        pipe = Pipeline([("prep", _preprocessor(numeric, categorical)), ("model", model)])
+        pipe = Pipeline([("prep", build_preprocessor(_transform_plans(state))), ("model", model)])
         started = time.perf_counter()
         try:
             with warnings.catch_warnings():
@@ -604,8 +633,9 @@ def starter_code(state: GuideState, problem: dict, best_model: str | None, filen
     imbalanced = not is_reg and problem["minority_share"] < IMBALANCE_MEDIUM
     ctor = ctor.format(cw=", class_weight='balanced'" if imbalanced else "")
     numeric, categorical = _features(state, "numeric"), _features(state, "categorical")
-    zero_cols = [f.column for f in state.findings if f.title == "Zeros that probably mean 'missing'"]
+    zero_cols = _zero_columns(state)
     reader = "pd.read_excel" if filename.lower().endswith(".xlsx") else "pd.read_csv"
+    prep_import, prep_vars, prep_lines = preprocessor_code(_transform_plans(state))
 
     if is_reg:
         metric_import = "from sklearn.metrics import mean_absolute_error, r2_score"
@@ -629,7 +659,7 @@ def starter_code(state: GuideState, problem: dict, best_model: str | None, filen
         "from sklearn.impute import SimpleImputer",
         "from sklearn.model_selection import train_test_split",
         "from sklearn.pipeline import Pipeline",
-        "from sklearn.preprocessing import OneHotEncoder, StandardScaler",
+        prep_import,
         metric_import,
         import_line,
         "",
@@ -640,18 +670,13 @@ def starter_code(state: GuideState, problem: dict, best_model: str | None, filen
         lines.append(f"df[{zero_cols!r}] = df[{zero_cols!r}].replace(0, np.nan)  # 0 means 'missing' here")
     lines += [
         "",
-        f"numeric = {numeric!r}",
-        f"categorical = {categorical!r}",
-        f"X = df[numeric + categorical]",
+        *prep_vars,
+        f"X = df[{numeric + categorical!r}]",
         f"y = df[{state.target!r}]",
         "",
         f"X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42{split_extra})",
         "",
-        "prep = ColumnTransformer([",
-        "    ('num', Pipeline([('impute', SimpleImputer(strategy='median')), ('scale', StandardScaler())]), numeric),",
-        "    ('cat', Pipeline([('impute', SimpleImputer(strategy='most_frequent')),",
-        "                      ('onehot', OneHotEncoder(handle_unknown='ignore'))]), categorical),",
-        "])",
+        *prep_lines,
         f"model = Pipeline([('prep', prep), ('model', {ctor})])",
         "model.fit(X_train, y_train)",
         "",
@@ -675,6 +700,7 @@ def build_guide(df: pd.DataFrame, target: str | None = None, filename: str = "da
     problem = detect_problem(df[target].rename(target))
     _plan_columns(state, problem)
     _run_checks(state, problem)
+    _plan_transforms(state)
     baselines = run_baselines(state, problem) if with_baselines else None
     best = baselines.get("best_model") if baselines else None
 
@@ -687,6 +713,7 @@ def build_guide(df: pd.DataFrame, target: str | None = None, filename: str = "da
         "columns": [asdict(c) for c in state.columns],
         "findings": [asdict(f) for f in state.findings],
         "preprocessing": _preprocessing_steps(state, problem),
+        "encoding": _encoding_report(state),
         "metric": _metric(problem),
         "models": [asdict(m) for m in _models(problem, state)],
         "baselines": baselines,
