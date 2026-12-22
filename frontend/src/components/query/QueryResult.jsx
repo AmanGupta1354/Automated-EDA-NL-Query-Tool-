@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 function formatCell(value) {
   if (value === null || value === undefined) return "—";
   if (typeof value === "number") {
@@ -132,6 +133,13 @@ function OffTopicAnswer({ answer }) {
   );
 }
 
+// How the answer was produced, shown as a small chip under it.
+const ENGINES = {
+  rules: { label: "instant", title: "Answered directly from the data, no model call", className: "bg-grove-700/50 text-grove-200" },
+  cache: { label: "cached", title: "Same question on the same data as before", className: "bg-grove-700/50 text-grove-200" },
+  llm: { label: "local model", title: "The local model wrote this code", className: "bg-tangerine-500/15 text-tangerine-300" },
+};
+
 export default function QueryResult({ result, onAsk }) {
   const {
     result_type: resultType,
@@ -144,7 +152,9 @@ export default function QueryResult({ result, onAsk }) {
     duration_ms: durationMs,
     related = [],
     route,
+    engine,
   } = result;
+  const engineInfo = ENGINES[engine];
 
   return (
     <div className="flex flex-col gap-2">
@@ -161,15 +171,20 @@ export default function QueryResult({ result, onAsk }) {
         <>
           <div className="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-gray-800">
             {answer}{" "}
-            <a href="#guide" className="font-medium text-sky-700 underline">
+            <Link to="/app/guide" className="font-medium text-sky-700 underline">
               Open the ML Guide
-            </a>
+            </Link>
           </div>
           {table && <TableAnswer table={table} />}
         </>
       )}
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400">
+        {engineInfo && (
+          <span title={engineInfo.title} className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${engineInfo.className}`}>
+            {engineInfo.label}
+          </span>
+        )}
         {columnsUsed.length > 0 && <span>Columns: {columnsUsed.join(", ")}</span>}
         {durationMs != null && <span>{(durationMs / 1000).toFixed(1)} s</span>}
         {attempts > 1 && <span>self-corrected in {attempts} attempts</span>}
@@ -178,7 +193,7 @@ export default function QueryResult({ result, onAsk }) {
       {generatedCode && (
         <details className="text-xs text-gray-400">
           <summary className="cursor-pointer select-none hover:text-gray-600">
-            Show generated code
+            {engine === "llm" ? "Show generated code" : "Show code"}
           </summary>
           <pre className="mt-1 overflow-x-auto rounded p-2 font-mono">
             {generatedCode}

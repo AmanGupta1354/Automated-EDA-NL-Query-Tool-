@@ -27,3 +27,8 @@ OLLAMA_KEEP_ALIVE = os.environ.get("OLLAMA_KEEP_ALIVE", "30m")
 # value: Ollama reloads the model when num_ctx changes, which would undo
 # the warm-up.
 OLLAMA_NUM_CTX = int(os.environ.get("OLLAMA_NUM_CTX", "8192"))
+
+# Upper bound on tokens the model may write for one JSON reply (a pandas
+# plan or a routing decision). On a CPU every token costs ~0.2 s, so a
+# model that rambles is cut off instead of stalling the chat.
+OLLAMA_NUM_PREDICT = int(os.environ.get("OLLAMA_NUM_PREDICT", "320"))

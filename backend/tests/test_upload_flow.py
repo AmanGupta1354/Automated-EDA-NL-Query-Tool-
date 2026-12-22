@@ -83,10 +83,33 @@ def test_query_route_uses_current_working_df(client, csv_bytes, monkeypatch):
         return QueryAnswer(answer="5", result_type="number", generated_code="result = len(df)", attempts=1)
 
     monkeypatch.setattr("app.routers.query.answer_question", fake_answer)
-    response = client.post(f"/query/{dataset_id}", json={"question": "how many rows?"})
+    # A filtered question needs the model (the instant rules step aside).
+    response = client.post(f"/query/{dataset_id}", json={"question": "how many rows have age above 30?"})
     assert response.status_code == 200
     assert response.json()["answer"] == "5"
+    assert response.json()["engine"] == "llm"
     assert seen["rows"] == 5
+
+
+def test_common_questions_skip_the_model_and_repeat_from_cache(client, csv_bytes, monkeypatch):
+    dataset_id = _upload(client, csv_bytes, "t.csv").json()["dataset_id"]
+
+    def no_model(*args, **kwargs):
+        raise AssertionError("the model must not be called")
+
+    monkeypatch.setattr("app.routers.query.answer_question", no_model)
+    monkeypatch.setattr("app.routers.query.build_chat_model", no_model)
+
+    first = client.post(f"/query/{dataset_id}", json={"question": "How many rows?"}).json()
+    assert first["engine"] == "rules" and first["answer"] == "7"
+
+    again = client.post(f"/query/{dataset_id}", json={"question": "how many rows"}).json()
+    assert again["engine"] == "cache" and again["answer"] == "7"
+
+    # Cleaning changes the data, so the cached answer must not be reused.
+    client.post(f"/clean/apply/{dataset_id}", json={"column": "age", "method": "drop_rows"})
+    after = client.post(f"/query/{dataset_id}", json={"question": "how many rows"}).json()
+    assert after["engine"] == "rules" and after["answer"] == "5"
 
 
 def test_llm_status_and_warmup_routes(client, monkeypatch):

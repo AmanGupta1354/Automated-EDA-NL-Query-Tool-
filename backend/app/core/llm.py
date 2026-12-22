@@ -19,6 +19,7 @@ from app.config import (
     OLLAMA_BASE_URL,
     OLLAMA_KEEP_ALIVE,
     OLLAMA_NUM_CTX,
+    OLLAMA_NUM_PREDICT,
 )
 
 STATUS_TIMEOUT_SECONDS = 5
@@ -52,7 +53,7 @@ def _matches(name: str, model: str) -> bool:
 def build_chat_model(
     model: str = NL_QUERY_MODEL, temperature: float = 0.0, json_mode: bool = True
 ) -> ChatOllama:
-    kwargs = {"format": "json"} if json_mode else {}
+    kwargs = {"format": "json", "num_predict": OLLAMA_NUM_PREDICT} if json_mode else {}
     return ChatOllama(
         model=model,
         base_url=OLLAMA_BASE_URL,
