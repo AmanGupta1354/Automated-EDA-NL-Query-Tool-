@@ -41,15 +41,20 @@ export default function HistogramGrid({ numericSummary }) {
           <div className="h-48">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={histogramToChartData(col.histogram)}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(116, 228, 187, 0.08)" />
                 <XAxis
                   dataKey="range"
-                  tick={{ fontSize: 9 }}
+                  tick={{ fontSize: 9, fill: "#8DB9A8" }}
+                  stroke="rgba(116, 228, 187, 0.2)"
                   interval="preserveStartEnd"
                 />
-                <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
-                <Tooltip />
-                <Bar dataKey="count" fill="#6366f1" radius={[2, 2, 0, 0]} />
+                <YAxis tick={{ fontSize: 10, fill: "#8DB9A8" }} stroke="rgba(116, 228, 187, 0.2)" allowDecimals={false} />
+                <Tooltip
+                  cursor={{ fill: "rgba(53, 199, 150, 0.08)" }}
+                  contentStyle={{ background: "#061911", border: "1px solid rgba(116,228,187,0.28)", borderRadius: 8, color: "#E7F7F1" }}
+                  labelStyle={{ color: "#B6F4DB" }}
+                />
+                <Bar dataKey="count" fill="#35C796" radius={[2, 2, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
