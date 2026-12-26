@@ -18,7 +18,6 @@ being served meanwhile.
 
 from __future__ import annotations
 
-import re
 import time
 from dataclasses import asdict
 
@@ -49,7 +48,7 @@ MAX_CACHED_ANSWERS = 200
 
 def cache_key(question: str) -> str:
     """'What is the mean of Age?' and 'what is the mean of age' are one question."""
-    return " ".join(re.sub(r"[^\w\s]", " ", question.lower()).split())
+    return " ".join(question.lower().split()).rstrip(" ?.!")
 
 
 def _fast_path_applies(question: str, columns: list[str]) -> bool:

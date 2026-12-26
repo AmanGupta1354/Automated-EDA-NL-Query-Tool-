@@ -88,6 +88,8 @@ def validate_code(code: str) -> ast.Module:
             attr = node.attr
             if attr.startswith("_"):
                 raise UnsafeCodeError("Private and dunder attributes are not allowed.")
+            if attr in BLOCKED_NAMES or attr in {"io", "common", "compat", "core", "lib", "ctypeslib"}:
+                raise UnsafeCodeError(f"'.{attr}' is not allowed.")
             if attr in BLOCKED_ATTRIBUTES:
                 raise UnsafeCodeError(f"'.{attr}' is not allowed.")
             if attr.startswith(BLOCKED_ATTRIBUTE_PREFIXES) and attr not in ALLOWED_TO_ATTRIBUTES:

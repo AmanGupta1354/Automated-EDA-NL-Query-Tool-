@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "C:\\AIML\\projects\\Automated EDA\\Automated-EDA-NL-Query-Tool-\\env\\python.exe",
+      "runtimeArgs": ["-m", "uvicorn", "app.main:app", "--app-dir", "C:\\AIML\\projects\\Automated EDA\\Automated-EDA-NL-Query-Tool-\\backend", "--port", "8000"],
+      "port": 8000
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:\\AIML\\projects\\Automated EDA\\Automated-EDA-NL-Query-Tool-\\frontend", "run", "dev"],
+      "port": 5173
+    }
+  ]
+}
