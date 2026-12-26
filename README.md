@@ -7,7 +7,7 @@ Built for people starting out in machine learning who open a dataset and wonder 
 - plain-English questions about the data. Common questions (counts, averages, group-bys, correlations, missing values) are answered instantly by rules, with no model call. Everything else goes to a **fast cloud model** (Groq API) that writes pandas code, which is checked, run in a restricted runner and returned as a number or a table. The data itself stays on the server: the model only sees the question, column names and a few sample values. If the cloud model fails, the app offers a **local model (Ollama)** and loads it only if you say yes.
 
 ---
-
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/AmanGupta1354/Automated-EDA-NL-Query-Tool-)
 ## Features
 
 - **Automated EDA** — on upload: column type detection, summary stats, missing values, correlation matrix, histograms, top categorical values.
