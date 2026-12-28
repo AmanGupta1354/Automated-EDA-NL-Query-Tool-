@@ -223,6 +223,82 @@ def test_unsafe_code_is_rejected(code):
         validate_code(code)
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        # Modules inside pandas and numpy lead to os, or run code from a string.
+        "result = pd.io.common.os.getcwd()",
+        "result = np.f2py.os.getcwd()",
+        "np.testing.runstring('x = 1', {})\nresult = 1",
+        "p = pd\nresult = p.DataFrame()",
+        "for m in [np]:\n    result = m.testing",
+        # These read a string as code, or as the path to an attribute.
+        "result = df.eval('@pd.io')",
+        "result = df.query('@pd.io.common.os.getcwd() != 1')",
+        "result = '{0.__init__.__globals__}'.format(df)",
+        "result = '{0[a]}'.format(df)",
+        "result = '{:{0.size}}'.format(df)",
+        "result = str.format('{0.size}', df)",
+        "text = '{0.size}'\nresult = text.format(df)",
+        # pandas looks up a function given by name, so the name needs the same check.
+        "result = df.agg('to_csv', path_or_buf='x.csv')",
+        "result = df.agg(['mean', 'eval'])",
+        "result = df.agg({'age': 'to_csv'})",
+        "result = df.agg('__getattribute__', 0, '__class__')",
+        "result = df.agg('ev' + 'al', expr='1')",
+        "name = 'eval'\nresult = df.agg(name, expr='1')",
+        "f = df.agg\nresult = f('eval', expr='1')",
+        "result = df.apply(pd.Series.agg, func='eval')",
+        "result = df.groupby('sex')['age'].filter('to_csv', True, 'x.csv')",
+        "result = df.pivot_table(index='sex', aggfunc='to_csv')",
+        "result = df.pivot_table('age', 'sex', None, 'to_csv')",
+        # Reading an attribute without a dot.
+        "match df:\n    case pd.DataFrame(eval=f):\n        result = f('1')",
+        "g = (1 for _ in [1])\nresult = g.gi_frame.f_back.f_globals",
+        # Other ways to write a file.
+        "result = pd.ExcelWriter('x.xlsx')",
+        "np.savez('x.npz', a=1)\nresult = 1",
+        "result = np.memmap('x.bin', mode='w+', shape=2)",
+        "df.to_string('x.txt')\nresult = 1",
+        "df['age'].values.dump('x.pkl')\nresult = 1",
+    ],
+)
+def test_ways_around_the_check_are_rejected(code):
+    with pytest.raises(UnsafeCodeError):
+        validate_code(code)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "result = df.groupby('sex')['age'].agg(['mean', 'max'])",
+        "result = df.groupby('sex').agg(oldest=('age', 'max'), rows=('age', 'count'))",
+        "result = df.groupby('sex').agg({'age': ['mean', 'std'], 'fare': np.mean})",
+        "result = df.agg({c: 'mean' for c in ['age', 'fare']})",
+        "result = df.pivot_table(index='sex', columns='survived', values='fare', aggfunc='mean')",
+        "result = df[['age', 'fare']].apply(pd.to_numeric, errors='coerce').mean()",
+        "result = df['sex'].dropna().apply(str.upper).value_counts()",
+        "result = df['sex'].dropna().apply(len).max()",
+        "result = df[['age', 'fare']].apply(sum, axis=0)",
+        "result = df['fare'].map('{:,.2f}'.format)",
+        "result = df.groupby('sex')['age'].transform('mean')",
+        "result = df.filter(['age', 'fare']).mean()",
+        "result = df.filter(like='a').shape[1]",
+        "result = df.groupby(pd.cut(df['age'], [0, 18, 100]), observed=True)['survived'].mean()",
+        "result = pd.crosstab(df['sex'], df['survived'], normalize='index')",
+        "result = float(np.percentile(df['fare'].dropna(), 90))",
+        "result = np.where(df['age'] > 30, 'old', 'young').tolist()",
+        "result = float(np.sqrt(np.log1p(df['fare']).var()))",
+        "result = df.select_dtypes(include=np.number).corr().round(2)",
+        "low, high = df['fare'].quantile([0.25, 0.75])\nresult = int(((df['fare'] > low) & (df['fare'] < high)).sum())",
+        "total = 0\nfor value in df['fare'].dropna():\n    if value > 10:\n        total += value\nresult = total",
+        "best = df.loc[df['fare'].idxmax()]\nresult = f\"{best['sex']} paid {best['fare']:.2f}\"",
+    ],
+)
+def test_ordinary_analysis_still_runs(code, titanic_df):
+    run_code(code, titanic_df)
+
+
 def test_unsafe_code_from_model_is_never_executed(titanic_df, fake_llm, tmp_path):
     target = tmp_path / "leak.csv"
     llm = fake_llm(

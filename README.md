@@ -38,7 +38,7 @@ Built for people starting out in machine learning who open a dataset and wonder 
   - **Grounded answers.** The answer is the return value of the executed code, never the model's prose. Grouped results come back as real tables.
   - **Refuses instead of guessing.** The planner must declare whether the question is answerable. A second, narrow *reviewer* call then checks every column whose name does not appear in the question. It catches stand-ins, such as "average income" answered with a `fare` column, and the engine replies "can't answer from this dataset" with the columns that do exist.
   - **Self-correction.** Unknown columns, invalid JSON and runtime errors are sent back to the model, which gets up to 3 attempts.
-  - **Restricted execution.** A static AST check blocks imports, dunder access, `eval`/`open` and pandas file I/O. Code runs on a copy of the data, with a builtin whitelist and an enforced timeout.
+  - **Restricted execution.** A static AST check blocks imports, dunder access, `eval`/`open` and pandas file I/O, and only allows a fixed list of pandas and NumPy functions. Code runs on a copy of the data, with a builtin whitelist and an enforced timeout.
   - **Transparent.** Every answer shows the generated code, the columns used, the time taken and the number of attempts.
 - **Cloud first, local on request** — if the cloud model fails (no key, rate limit, no internet), Sprout asks whether to switch to the local model, shows a loader while it loads, and re-runs your question. Nothing local is loaded before you agree.
 - **Multi-sheet Excel**, **full reset** to the original upload, and **export** in the uploaded format.
