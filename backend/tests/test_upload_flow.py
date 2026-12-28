@@ -112,6 +112,23 @@ def test_common_questions_skip_the_model_and_repeat_from_cache(client, csv_bytes
     assert after["engine"] == "rules" and after["answer"] == "5"
 
 
+def test_questions_that_differ_only_in_a_symbol_are_not_mixed_up(client, csv_bytes, monkeypatch):
+    dataset_id = _upload(client, csv_bytes, "t.csv").json()["dataset_id"]
+    monkeypatch.setattr(
+        "app.routers.query.answer_question",
+        lambda df, question, engine: QueryAnswer(answer=f"answer to: {question}", result_type="text"),
+    )
+
+    for symbol in (">", "<", ">=", "!=", "="):
+        question = f"how many rows have age {symbol} 30?"
+        reply = client.post(f"/query/{dataset_id}", json={"question": question}).json()
+        assert reply["engine"] == "cloud" and reply["answer"] == f"answer to: {question}"
+
+    # Upper case, extra spaces and the question mark still make no difference.
+    again = client.post(f"/query/{dataset_id}", json={"question": "How many  rows have Age > 30"}).json()
+    assert again["engine"] == "cache" and again["answer"] == "answer to: how many rows have age > 30?"
+
+
 def test_llm_status_and_warmup_routes(client, monkeypatch):
     loaded = LLMStatus(cloud_configured=True, ollama_running=True, model_installed=True, model_loaded=True)
     monkeypatch.setattr("app.routers.llm.get_status", lambda: loaded)

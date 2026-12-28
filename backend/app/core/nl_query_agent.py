@@ -80,7 +80,7 @@ RULES
 3. Questions about the table itself (row count, column names, missing values,
    duplicates) are always answerable from df.
 4. `df`, `pd` and `np` are already available. No imports, no file access, no plots,
-   no print. Do not modify df.
+   no print, no df.query or df.eval. Do not modify df.
 5. "How many ..." questions: result is a count (an int), e.g. int(mask.sum()).
    Single-value answers: result is a number or string.
    Grouped or multi-value answers: result is a pandas Series or DataFrame.
